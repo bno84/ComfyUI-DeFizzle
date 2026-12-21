@@ -76,7 +76,7 @@ class DeFizzle:
                     ["gpu", "cpu"],
                     {
                         "default": "gpu",
-                        "tooltip": "Noise substitution only. Periodic gain correction runs on CPU."
+                        "tooltip": "Device for periodic gain correction and noise substitution. GPU needs CUDA or ROCm.",
                     },
                 ),
                 "seed": (
@@ -105,17 +105,17 @@ class DeFizzle:
         ):
             raise ValueError("DeFizzle expects nonempty 48 kHz mono or stereo audio")
         device = "cpu"
-        if backend == "gpu" and noise_substitution:
+        if backend == "gpu" and (noise_substitution or periodic_gain_correction):
             from comfy.model_management import get_torch_device
 
             device = get_torch_device()
             if device.type != "cuda":
-                raise ValueError("Select CPU or use CUDA/ROCm for noise substitution")
+                raise ValueError("The GPU backend needs CUDA or ROCm. Select CPU instead.")
         repaired = []
         traces = []
         for i, item in enumerate(wave):
             x = item.cpu().float()
-            e = torch.from_numpy(correct(x.numpy(), periodic_gain_correction))
+            e = correct(x.to(device), periodic_gain_correction).cpu()
             y, gate = substitute(
                 e, noise_substitution, noise_substitution_sensitivity, seed + i, device
             )

@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import numpy as np
 import torch
 from scipy.io import wavfile
 
@@ -79,7 +80,6 @@ class PackTest(unittest.TestCase):
         self.assertLess(t[0, 3].mean(), t[0, 0].mean())
 
     def test_spectral_flutter(self):
-        import numpy as np
         from defizzle.spectral import spectral_flutter
 
         # A decaying chord with opposing 9 Hz modulation in two treble bands.
@@ -96,17 +96,15 @@ class PackTest(unittest.TestCase):
         self.assertFalse(spectral_flutter(x[:, :500], y[:, :500]).any())
 
     def test_mix_and_noise_controls(self):
-        import numpy as np
         from defizzle.gain import correct
         from defizzle.substitution import substitute
 
         x = torch.randn(1, 1920, generator=torch.Generator().manual_seed(7)).repeat(1, 20) * 0.03
-        dry = x.numpy()
-        wet = correct(dry, 1)
-        self.assertFalse(np.allclose(dry, wet))
-        np.testing.assert_allclose(correct(dry, 0.5), (dry + wet) / 2, atol=1e-7)
+        wet = correct(x, 1)
+        self.assertFalse(torch.allclose(x, wet))
+        torch.testing.assert_close(correct(x, 0.5), (x + wet) / 2, atol=1e-7, rtol=0)
         with self.assertRaises(ValueError):
-            correct(dry, 1.5)
+            correct(x, 1.5)
 
         # Weak repeats let sensitivity vary without saturating the detector.
         x = x + torch.randn(x.shape, generator=torch.Generator().manual_seed(8)) * 0.09
@@ -121,6 +119,36 @@ class PackTest(unittest.TestCase):
             mix(4, 0.5)
         with self.assertRaises(ValueError):
             mix(1, 1.5)
+
+    def correction_cases(self):
+        # A repeating 40 ms pattern under noise: two overlapping stereo
+        # blocks, and a single padded mono block.
+        g = torch.Generator().manual_seed(9)
+        loop = torch.randn(2, 1920, generator=g).repeat(1, 330) * 0.03
+        stereo = loop + torch.randn(loop.shape, generator=g) * 0.01
+        return [stereo, stereo[1:, :100000]]
+
+    def test_correction_matches_reference(self):
+        sys.path.insert(0, str(Path(__file__).parent))
+        try:
+            import reference_gain
+        finally:
+            sys.path.pop(0)
+        from defizzle.gain import correct
+
+        for x in self.correction_cases():
+            ref = reference_gain.correct(x.numpy(), 1)
+            self.assertGreater(abs(ref - x.numpy()).max(), 1e-3)
+            np.testing.assert_allclose(correct(x, 1).numpy(), ref, rtol=0, atol=2e-6)
+
+    @unittest.skipUnless(torch.cuda.is_available(), "needs CUDA or ROCm")
+    def test_correction_gpu_matches_cpu(self):
+        from defizzle.gain import correct
+
+        for x in self.correction_cases():
+            torch.testing.assert_close(
+                correct(x.cuda(), 1).cpu(), correct(x, 1), rtol=0, atol=2e-6
+            )
 
     def test_seed(self):
         fn = pack.DeFizzle().process

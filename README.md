@@ -43,13 +43,13 @@ Find both nodes under **audio / DeFizzle**.
 
 All three controls range from 0 to 1.
 
-1. **Periodic correction mix** (default 1) blends dry audio with the estimated correction for repeating 40 ms level fluctuations. At 0.5 the two signals contribute equally. At 1 the full estimate is applied. This stage runs on CPU before substitution and skips clips shorter than 480 ms.
+1. **Periodic correction mix** (default 1) blends dry audio with the estimated correction for repeating 40 ms level fluctuations. At 0.5 the two signals contribute equally. At 1 the full estimate is applied. This stage runs before substitution and skips clips shorter than 480 ms.
 2. **Noise substitution amount** (default 1) sets the maximum noise power fraction in a fully targeted time-frequency bin and scales removal of the predicted repeat. At 0 this stage is bypassed. At 0.5 even a fully targeted bin gets at most half noise power in the spectral mix. Substitution skips clips shorter than 140 ms.
 3. **Noise substitution sensitivity** (default 0.5) controls how much weaker matches contribute. At 0 the strongest matches still trigger repair. At 1 the repair reaches more of the treble. Listen for changes to cymbal tails as sensitivity increases.
 
 Substitution uses 40, 80 and 120 ms matches, with protection for attacks and narrow tonal peaks. Seeded noise follows the local spectrum and stereo correlation. The effect fades in from 3.5 to 5.1 kHz and out from 17 to 19 kHz.
 
-GPU is the default and uses CUDA or ROCm for noise substitution. Select CPU on systems without either backend. Change the seed for a different noise realization. The repaired output scales down if necessary to avoid clipping.
+**Backend** selects the device for both stages. GPU is the default and uses CUDA or ROCm. Select CPU on systems without either backend. Change the seed for a different noise realization. The repaired output scales down if necessary to avoid clipping.
 
 ## DeFizzle Monitor
 
