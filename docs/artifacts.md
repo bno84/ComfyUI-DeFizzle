@@ -1,6 +1,6 @@
 # Repeating noise and level fluctuations in ACE Music Flash and YuE2
 
-In the clips we tested, two high-frequency artifacts were especially noticeable in ACE Music Flash and, to a lesser extent, in YuE2. Both can make vocal **S** and **F** sounds and cymbal tails sound rough or buzzy.
+In the clips we tested, two high-frequency artifacts were especially noticeable in ACE Music Flash and, to a lesser extent, in YuE2. Both can give vocal **S** and **F** sounds and cymbal tails a digitized fuzz, reminiscent of low-bitrate audio compression.
 
 - **Repeating noise.** The same fine detail in the noise waveform recurs every 40 ms.
 - **Periodic level fluctuations.** The same pattern of peaks and dips in the noise level recurs every 40 ms, even when the waveform itself changes.
