@@ -1,20 +1,42 @@
-# DeFizzle
+<!--
+Describe the pack as it is now: key features, usage and caveats.
+This is not a changelog. Replace outdated text instead of appending to it.
+-->
 
-Two ComfyUI nodes for investigating and reducing repeating treble textures in generated music. Designed around the 40 ms decoder period heard in ACE Music Flash and YuE2. Try it on sustained S and F sounds or cymbals. Listen for softened attacks and swishing tails before keeping a repair.
+# DeFizzle for ComfyUI
 
-[Repeating noise and level fluctuations in ACE Music Flash and YuE2](docs/repeating-noise-and-level-fluctuations.md) covers the noise experiment, independent measurements and the AAC research behind noise substitution.
+Reduce the repeating, "quantized" fizz that ACE Music Flash and YuE2 leave on
+S and F sounds and cymbals. DeFizzle replaces treble grain that repeats every
+40 ms with fresh noise shaped like the original, and evens out the matching
+40 ms level fluctuations. DeFizzle Monitor lets you audition the result and
+see what changed.
+
+![DeFizzle and DeFizzle Monitor in the example workflow](docs/workflow-screenshot.png)
+
+Accepts 48 kHz mono or stereo audio only. Resample other rates first. Listen
+for softened attacks and swishing cymbal tails before keeping a repair.
+
+[Repeating noise and level fluctuations in ACE Music Flash and YuE2](docs/repeating-noise-and-level-fluctuations.md)
+covers the noise experiment, independent measurements and the AAC research
+behind noise substitution.
 
 ## Install
 
-Place this repository under ComfyUI's custom_nodes, install requirements.txt in the ComfyUI environment, restart ComfyUI and refresh the browser. Uses the existing PyTorch installation. No model downloads.
+- **ComfyUI-Manager:** search for _DeFizzle_ (`comfyui-defizzle`).
+- **comfy-cli:** `comfy node install comfyui-defizzle`.
+
+Requires ComfyUI **0.38.0+**. Uses ComfyUI's PyTorch, plus NumPy and SciPy.
+No model downloads.
 
 ## Example workflow
 
-Open [DeFizzle – Basic Audio](example_workflows/DeFizzle%20-%20Basic%20Audio.json) in ComfyUI. Choose a 48 kHz mono or stereo file in **Load Audio** and run the workflow. The monitor receives the original audio, repaired audio and diagnostics.
+Open **DeFizzle - Basic Audio** under **ComfyUI-DeFizzle** in the template
+browser. Choose a 48 kHz file in **Load Audio** and run the workflow. The
+monitor receives the original audio, repaired audio and diagnostics.
 
 ## DeFizzle
 
-Connect 48 kHz mono or stereo AUDIO. Find both nodes under **audio / DeFizzle**.
+Find both nodes under **audio / DeFizzle**.
 
 All three controls range from 0 to 1.
 
@@ -25,10 +47,6 @@ All three controls range from 0 to 1.
 Substitution uses 40, 80 and 120 ms matches, with protection for attacks and narrow tonal peaks. Seeded noise follows the local spectrum and stereo correlation. The effect fades in from 3.5 to 5.1 kHz and out from 17 to 19 kHz.
 
 GPU is the default and uses CUDA or ROCm for noise substitution. Select CPU on systems without either backend. Change the seed for a different noise realization. The repaired output scales down if necessary to avoid clipping.
-
-### Earlier workflows
-
-Saved widget values are converted approximately. The previous 1.5× gain and 4× substitution defaults load as 1, 1 and 0.5. Gain overcompensation is no longer available. Review any linked controls. For API workflows, use 0–1 values for `periodic_gain_correction` and `noise_substitution` and supply `noise_substitution_sensitivity`.
 
 ## DeFizzle Monitor
 
