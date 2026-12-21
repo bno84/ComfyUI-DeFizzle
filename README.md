@@ -25,7 +25,9 @@ CPU is the default. GPU uses CUDA or ROCm for noise substitution. Change the see
 
 Connect **original**, **repaired** and **diagnostics** directly to their matching sockets. The diagnostics contain measurements only. The monitor writes two temporary 16-bit WAV previews per batch item. The graph's audio retains floating-point precision.
 
-Run the graph. Click the chart to seek, drag to loop and press Reset loop to restore the full track. With the widget focused use Space for playback, O for original, R for repaired and D for the amplified original minus repaired signal. The readout follows the playhead.
+Click the chart to seek or drag to loop a passage. The footer shows the selected range and its duration. **Reset loop** restores the full track. Volume and mute affect playback only.
+
+With the player focused, **Space** plays or pauses, **Home** returns to the loop start, and **← / →** skip one second within the loop. Use **O** for Original, **R** for Repaired and **D** for Difference. Difference plays original minus repaired at the gain shown on the button. Press **D** again to return to the previous track.
 
 The upper three plots compare original (pink) and repaired (teal) treble at 4–16 kHz. They show absolute 40 ms correlation, power modulation at 75–1200 Hz harmonics of 25 Hz, and 6–13 Hz level flutter. Flutter includes genuine musical dynamics. A lower score alone does not establish better sound.
 
