@@ -19,12 +19,23 @@ change between releases, and saved workflows may need their values re-entered.
 Accepts 48 kHz mono or stereo audio only. Resample other rates first. Listen
 for softened attacks and swishing cymbal tails before keeping a repair.
 
-Hear the difference in the [A/B examples](docs/examples/README.md): six
-four-second excerpts from ACE Music Flash and YuE2, before and after.
-
 [Repeating noise and level fluctuations in ACE Music Flash and YuE2](docs/repeating-noise-and-level-fluctuations.md)
 covers the noise experiment, independent measurements and the AAC research
 behind noise substitution.
+
+## A/B examples
+
+Four-second excerpts, before and after DeFizzle with its defaults.
+[More about these clips](docs/examples/README.md).
+
+| Clip | Listen for | Before | After |
+|---|---|---|---|
+| Follows (ACE Music Flash) | Sustained S sounds in the vocal | [original](docs/examples/follows-original.flac) | [repaired](docs/examples/follows-repaired.flac) |
+| A Little More Certain (ACE Music Flash) | S and F sounds in the vocal | [original](docs/examples/certain-original.flac) | [repaired](docs/examples/certain-repaired.flac) |
+| Djent (ACE Music Flash) | Side effects: new swishing or wobble in the cymbals | [original](docs/examples/djent-original.flac) | [repaired](docs/examples/djent-repaired.flac) |
+| Jazz (ACE Music Flash) | Cymbal and treble texture | [original](docs/examples/ace-jazz-original.flac) | [repaired](docs/examples/ace-jazz-repaired.flac) |
+| Jazz (YuE2) | Cymbal and treble texture | [original](docs/examples/yue2-jazz-original.flac) | [repaired](docs/examples/yue2-jazz-repaired.flac) |
+| Cymbals (YuE2) | Crash and ride tails | [original](docs/examples/cymbals-original.flac) | [repaired](docs/examples/cymbals-repaired.flac) |
 
 ## Install
 
