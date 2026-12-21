@@ -30,11 +30,11 @@ its defaults. Listen for the S and F sounds in the vocal.
 
 Original
 
-https://github.com/user-attachments/assets/94ece4de-1d3b-40d7-ad98-77fcfe3d02df
+https://github.com/user-attachments/assets/e2d15c36-12a4-4754-91d6-33fcc7d7e1bf
 
 Repaired
 
-https://github.com/user-attachments/assets/77969306-88da-47bf-90c9-727d9414eb49
+https://github.com/user-attachments/assets/674bfdde-13ae-4568-bca4-51afe63391f9
 
 [Hear all six examples](docs/examples/README.md), including cymbals, jazz and
 a clip that shows side effects.
