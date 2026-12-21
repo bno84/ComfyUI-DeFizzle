@@ -26,7 +26,7 @@ class PackTest(unittest.TestCase):
             list(pack.DeFizzleMonitor.INPUT_TYPES()["required"]),
             list(pack.DeFizzle.RETURN_NAMES),
         )
-        a, b, d = pack.DeFizzle().process(self.audio, 0, 0, 42, "cpu")
+        a, b, d = pack.DeFizzle().process(self.audio, 0, 0, 0.5, "cpu", 42)
         self.assertIs(a, self.audio)
         self.assertTrue(torch.equal(a["waveform"], b["waveform"]))
         with (
@@ -46,7 +46,7 @@ class PackTest(unittest.TestCase):
     def test_long_stereo(self):
         x = torch.randn(1, 2, 1920).repeat(1, 1, 301) * 0.03
         a, b, d = pack.DeFizzle().process(
-            dict(self.audio, waveform=x), 1.5, 4, 42, "cpu"
+            dict(self.audio, waveform=x), 1, 1, 0.5, "cpu", 42
         )
         self.assertEqual(b["waveform"].shape, x.shape)
         self.assertTrue(torch.isfinite(b["waveform"]).all())
@@ -72,14 +72,41 @@ class PackTest(unittest.TestCase):
         self.assertFalse(spectral_flutter(x * 0, y).any())
         self.assertFalse(spectral_flutter(x[:, :500], y[:, :500]).any())
 
+    def test_mix_and_noise_controls(self):
+        import numpy as np
+        from defizzle.gain import correct
+        from defizzle.substitution import substitute
+
+        x = torch.randn(1, 1920, generator=torch.Generator().manual_seed(7)).repeat(1, 20) * 0.03
+        dry = x.numpy()
+        wet = correct(dry, 1)
+        self.assertFalse(np.allclose(dry, wet))
+        np.testing.assert_allclose(correct(dry, 0.5), (dry + wet) / 2, atol=1e-7)
+        with self.assertRaises(ValueError):
+            correct(dry, 1.5)
+
+        # Weak repeats let sensitivity vary without saturating the detector.
+        x = x + torch.randn(x.shape, generator=torch.Generator().manual_seed(8)) * 0.09
+        def mix(amount, sensitivity):
+            return substitute(x, amount, sensitivity, 42, "cpu")[1][1]
+
+        full = mix(1, 0.5)
+        torch.testing.assert_close(mix(0.5, 0.5), full / 2)
+        self.assertGreater(full.mean(), mix(1, 0).mean())
+        self.assertGreater(mix(1, 1).mean(), full.mean())
+        with self.assertRaises(ValueError):
+            mix(4, 0.5)
+        with self.assertRaises(ValueError):
+            mix(1, 1.5)
+
     def test_seed(self):
         fn = pack.DeFizzle().process
-        y = [fn(self.audio, 0, 4, i, "cpu")[1]["waveform"] for i in [3, 3, 4]]
+        y = [fn(self.audio, 0, 1, 0.5, "cpu", i)[1]["waveform"] for i in [3, 3, 4]]
         self.assertTrue(torch.equal(y[0], y[1]))
         self.assertFalse(torch.equal(y[0], y[2]))
 
     def test_wrong_rate(self):
         with self.assertRaises(ValueError):
             pack.DeFizzle().process(
-                dict(self.audio, sample_rate=44100), 1, 1, 42, "cpu"
+                dict(self.audio, sample_rate=44100), 1, 1, 0.5, "cpu", 42
             )

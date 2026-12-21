@@ -56,7 +56,7 @@ def gains(c):
     return np.exp(np.clip(-0.5 * (np.log(np.maximum(0.1, 1 + z))), -0.345, 0.345)) - 1
 
 
-def correct_block(x, strength):
+def correct_block(x):
     X = fft.rfft(x)
     out = x.copy()
     for m, shift in [(15, 0), (10, 0.25), (21, -0.25)]:
@@ -68,15 +68,15 @@ def correct_block(x, strength):
             # use short tracking when nearby blocks predict a coherent departure
             d = abs(fast - slow) ** 2
             alpha = d / (d + (abs(q) ** 2).mean(1, keepdims=True) * 0.4 + 1e-10)
-            out += y * ((1 + gains(slow + alpha * (fast - slow))) ** strength - 1) / 3
+            out += y * gains(slow + alpha * (fast - slow)) / 3
     return out
 
 
-def correct(x, strength):
+def correct(x, mix):
     """Overlap 12 s estimates by two blocks of six decoder frames."""
-    if not 0 <= strength <= 2:
-        raise ValueError("Periodic gain correction must be between 0 and 2")
-    if strength == 0 or x.shape[-1] < 12 * P:
+    if not 0 <= mix <= 1:
+        raise ValueError("Periodic correction mix must be between 0 and 1")
+    if mix == 0 or x.shape[-1] < 12 * P:
         return x
     overlap = 12 * P
     ramp = np.arange(overlap, dtype=np.float32) / overlap
@@ -84,7 +84,7 @@ def correct(x, strength):
     for start in range(0, x.shape[-1], N - overlap):
         part = x[:, start : start + N]
         size = part.shape[1]
-        block = correct_block(np.pad(part, ((0, 0), (0, N - size))), strength)[:, :size]
+        block = correct_block(np.pad(part, ((0, 0), (0, N - size))))[:, :size]
         if start:
             block[:, :overlap] = (
                 out[:, start : start + overlap] * (1 - ramp) + block[:, :overlap] * ramp
@@ -92,4 +92,4 @@ def correct(x, strength):
         out[:, start : start + size] = block
         if start + size == x.shape[1]:
             break
-    return out
+    return out if mix == 1 else x + mix * (out - x)

@@ -72,8 +72,8 @@
         130
       ],
       "size": [
-        320,
-        220
+        340,
+        250
       ],
       "flags": {},
       "order": 1,
@@ -101,11 +101,11 @@
           }
         },
         {
-          "name": "seed",
-          "type": "INT",
+          "name": "noise_substitution_sensitivity",
+          "type": "FLOAT",
           "link": null,
           "widget": {
-            "name": "seed"
+            "name": "noise_substitution_sensitivity"
           }
         },
         {
@@ -114,6 +114,14 @@
           "link": null,
           "widget": {
             "name": "backend"
+          }
+        },
+        {
+          "name": "seed",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "seed"
           }
         }
       ],
@@ -149,11 +157,12 @@
         "ver": "0.1.0"
       },
       "widgets_values": [
-        1.5,
-        4,
+        1,
+        1,
+        0.5,
+        "gpu",
         42,
-        "fixed",
-        "gpu"
+        "fixed"
       ]
     },
     {

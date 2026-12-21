@@ -53,21 +53,29 @@ class DeFizzle:
                 "periodic_gain_correction": (
                     "FLOAT",
                     {
-                        "default": 1.5,
-                        "min": 0.0,
-                        "max": 2.0,
-                        "step": 0.1,
-                        "tooltip": "Reduce repeating 40 ms level fluctuations. Set to 0 to bypass.",
+                        "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05,
+                        "tooltip": "Blend from dry audio (0) to full estimated periodic gain correction (1).",
                     },
                 ),
                 "noise_substitution": (
                     "FLOAT",
                     {
-                        "default": 4.0,
-                        "min": 0.0,
-                        "max": 32.0,
-                        "step": 0.25,
-                        "tooltip": "Subtract repeating treble and substitute locally shaped stereo noise. Controls strength. The broadband and local repetition thresholds are fixed at zero.",
+                        "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05,
+                        "tooltip": "Maximum noise power fraction in a fully targeted bin. 0 bypasses substitution.",
+                    },
+                ),
+                "noise_substitution_sensitivity": (
+                    "FLOAT",
+                    {
+                        "default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05,
+                        "tooltip": "0 favors strong repeats. Higher values include weaker matches. Monitor cymbal tails for flutter.",
+                    },
+                ),
+                "backend": (
+                    ["gpu", "cpu"],
+                    {
+                        "default": "gpu",
+                        "tooltip": "Noise substitution only. Periodic gain correction runs on CPU."
                     },
                 ),
                 "seed": (
@@ -79,19 +87,13 @@ class DeFizzle:
                         "control_after_generate": "fixed",
                     },
                 ),
-                "backend": (
-                    ["gpu", "cpu"],
-                    {
-                        "default": "gpu",
-                        "tooltip": "Noise substitution only. Periodic gain correction runs on CPU."
-                    },
-                ),
             }
         }
 
     @torch.inference_mode()
     def process(
-        self, audio, periodic_gain_correction, noise_substitution, seed, backend
+        self, audio, periodic_gain_correction, noise_substitution,
+        noise_substitution_sensitivity, backend, seed,
     ):
         wave = audio["waveform"]
         if (
@@ -113,7 +115,9 @@ class DeFizzle:
         for i, item in enumerate(wave):
             x = item.cpu().float()
             e = torch.from_numpy(correct(x.numpy(), periodic_gain_correction))
-            y, gate = substitute(e, noise_substitution, seed + i, device)
+            y, gate = substitute(
+                e, noise_substitution, noise_substitution_sensitivity, seed + i, device
+            )
             if noise_substitution or periodic_gain_correction:
                 y = y / y.abs().amax().clamp_min(1)
             repaired.append(y.to(item))

@@ -540,12 +540,32 @@ app.registerExtension({
   name: "bno84.DeFizzle.Monitor",
   beforeRegisterNodeDef(type, data) {
     if (data.name === "DeFizzle") {
-      const configure = type.prototype.configure;
+      const { configure, onNodeCreated } = type.prototype;
+      type.prototype.onNodeCreated = function (...args) {
+        const result = onNodeCreated?.apply(this, args);
+        const labels = {
+          periodic_gain_correction: "Periodic correction mix",
+          noise_substitution: "Noise substitution amount",
+          noise_substitution_sensitivity: "Noise substitution sensitivity",
+        };
+        for (const widget of this.widgets ?? []) {
+          if (labels[widget.name]) widget.label = labels[widget.name];
+        }
+        return result;
+      };
       type.prototype.configure = function (info, ...args) {
-        // Older graphs stored the backend immediately after the seed.
+        // Earlier graphs stored [gain exponent, strength, seed, (mode), backend].
         const values = info?.widgets_values;
-        if (Array.isArray(values) && values.length === 4 && ["cpu", "gpu"].includes(values[3])) {
-          info = { ...info, widgets_values: [...values.slice(0, 3), "fixed", values[3]] };
+        if (Array.isArray(values) && [4, 5].includes(values.length) &&
+            ["cpu", "gpu"].includes(values.at(-1))) {
+          const [gain, strength, seed] = values;
+          const control = values.length === 5 ? values[3] : "fixed";
+          // Approximate legacy strengths using the listening test's evidence scale.
+          const sensitivity = Math.min(1, Math.log2(Math.max(1, strength)) / 4);
+          info = { ...info, widgets_values: [
+            Math.min(1, gain), Math.min(1, strength), sensitivity,
+            values.at(-1), seed, control,
+          ] };
         }
         return configure.call(this, info, ...args);
       };

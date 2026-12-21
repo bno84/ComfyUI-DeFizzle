@@ -1,6 +1,5 @@
 """Experimental, 48 kHz ACE Flash reconstruction. No learned weights."""
 
-import math
 import torch
 import torch.nn.functional as F
 
@@ -49,7 +48,7 @@ def periodicity(x, p):
     yield 0, torch.minimum(score, primary * 1.35)
 
 
-def process(audio, noise, window, strength):
+def process(audio, noise, window, amount, sensitivity):
     def stft(y):
         return torch.stft(
             y, FFT, HOP, window=window, return_complex=True, pad_mode="constant"
@@ -87,8 +86,10 @@ def process(audio, noise, window, strength):
     protect = ((env * 5 + 1e-10) / (smooth(p, 3, 5) + 1e-10)).clamp(max=1)
     # Require a broadband event, not just periodicity within a narrow band.
     broad = score[:, 98:282].mean(1, keepdim=True)
-    evidence = ((broad) / 0.15).clamp(0, 1)
-    gate = smooth(((score) / 0.30).clamp(0, 1) * evidence, 11, 5)
+    evidence = (broad / 0.15).clamp(0, 1)
+    gate = smooth((score / 0.30).clamp(0, 1) * evidence, 11, 5)
+    # Scale evidence before protection so sensitivity cannot override safeguards.
+    gate = (gate * 16**sensitivity).clamp_max(1)
     # Protect the leading edge of attacks and persistent sinusoidal peaks.
     attack = env / (smooth(env, 1, 9) + 1e-10)
     gate = gate * ((3.0 - attack) / 1.5).clamp(0, 1)
@@ -98,7 +99,7 @@ def process(audio, noise, window, strength):
         * band
         * protect
         * (env / (env + 0.00008))
-        * strength
+        * amount
     )
 
     def balance(y):
@@ -118,21 +119,21 @@ def process(audio, noise, window, strength):
         white[1:] = (
             rho * white[:1] + (1 - rho.abs().square()).clamp_min(0).sqrt() * white[1:]
         )
-    angle = (gate * 1.05).clamp_max(math.pi / 2)
-    y = y * angle.cos() + white * q.sqrt() * angle.sin()
+    # Gate is a power fraction. The corresponding amplitude weights are roots.
+    y = y * (1 - gate).sqrt() + white * q.sqrt() * gate.sqrt()
     change = torch.istft(
         (y - x) * band, FFT, HOP, window=window, length=audio.shape[-1]
     )
-    mix = angle[:, 102:341].sin().square().mean(1)
+    mix = gate[:, 102:341].mean(1)
     return audio + change, torch.cat([broad.flatten(1), mix])
 
 
 @torch.inference_mode()
-def substitute(audio, strength, seed, device):
-    if not 0 <= strength <= 32:
-        raise ValueError("Noise substitution must be between 0 and 32")
+def substitute(audio, amount, sensitivity, seed, device):
+    if not (0 <= amount <= 1 and 0 <= sensitivity <= 1):
+        raise ValueError("Noise amount and sensitivity must be between 0 and 1")
     trace = torch.zeros(2, (audio.shape[-1] + HOP - 1) // HOP)
-    if strength == 0 or audio.shape[-1] < 6720:
+    if amount == 0 or audio.shape[-1] < 6720:
         return audio, trace
     x = audio.cpu().float()
     window = torch.hann_window(FFT, device=device)
@@ -146,7 +147,7 @@ def substitute(audio, strength, seed, device):
         left = max(0, start - margin)
         span = slice(left, end + margin)
         y, levels = process(
-            x[:, span].to(device), noise[:, span].to(device), window, strength
+            x[:, span].to(device), noise[:, span].to(device), window, amount, sensitivity
         )
         first = (start - left) // HOP
         dest = trace[:, start // HOP : (end + HOP - 1) // HOP]
