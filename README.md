@@ -19,7 +19,9 @@ Connect 48 kHz mono or stereo AUDIO. Find both nodes under **audio / DeFizzle**.
 1. **Periodic gain correction** (default 1.5, up to 2) estimates repeating level variations across overlapping frequency bands. It adjusts gain in each band before noise substitution. Uses CPU and skips clips shorter than 480 ms.
 2. **Noise substitution** (default 4, up to 32) detects waveform repetition at 40, 80 and 120 ms. It subtracts predictable treble and mixes in seeded noise shaped by local spectral power and stereo correlation. Higher values affect more regions. The treatment fades in from 3.5 to 5.1 kHz and out from 17 to 19 kHz. Skips clips shorter than 140 ms.
 
-CPU is the default. GPU uses CUDA or ROCm for noise substitution. Change the seed for a different noise realization. The repaired output scales down if necessary to avoid clipping.
+Noise substitution controls strength. The broadband and local repetition thresholds are both zero. Weak matches still get less noise, and the repair backs off around attacks and narrow tonal peaks.
+
+GPU is the default and uses CUDA or ROCm for noise substitution. Select CPU on systems without either backend. Change the seed for a different noise realization. The repaired output scales down if necessary to avoid clipping.
 
 ## DeFizzle Monitor
 

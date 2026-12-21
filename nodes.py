@@ -66,7 +66,7 @@ class DeFizzle:
                         "min": 0.0,
                         "max": 32.0,
                         "step": 0.25,
-                        "tooltip": "Subtract repeating treble and substitute locally shaped stereo noise. High values affect more of the signal.",
+                        "tooltip": "Subtract repeating treble and substitute locally shaped stereo noise. Controls strength. The broadband and local repetition thresholds are fixed at zero.",
                     },
                 ),
                 "seed": (
@@ -79,8 +79,9 @@ class DeFizzle:
                     },
                 ),
                 "backend": (
-                    ["cpu", "gpu"],
+                    ["gpu", "cpu"],
                     {
+                        "default": "gpu",
                         "tooltip": "Noise substitution only. Periodic gain correction runs on CPU."
                     },
                 ),
