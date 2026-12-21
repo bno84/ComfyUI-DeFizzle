@@ -10,6 +10,7 @@ dependencies = ["numpy", "scipy", "torch"]
 Repository = "https://github.com/bno84/ComfyUI-DeFizzle"
 
 [tool.comfy]
+Icon = "https://raw.githubusercontent.com/bno84/ComfyUI-DeFizzle/main/docs/icon.png"
 PublisherId = "bno84"
 DisplayName = "DeFizzle"
 "requires-comfyui" = ">=0.38.0"
