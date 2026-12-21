@@ -47,6 +47,8 @@ function monitor(node) {
       .readings span { position:absolute; right:5px; background:#141a20; padding:0 3px;
         font-size:11px; pointer-events:none }
       .readings:not([hidden]) ~ .flutter { visibility:hidden }
+      .solo { color:#efa4a2; font-weight:600; padding:4px 0 }
+      .original-only .sources, .original-only .views { display:none }
       .plot { position:relative; flex:1; min-height:160px; overflow:hidden; border-radius:4px; background:#1b252e }
       canvas { display:block; position:absolute; width:100%; height:100%; touch-action:none; cursor:crosshair }
       .flutter { position:absolute; right:5px; pointer-events:none; font-size:11px;
@@ -99,6 +101,7 @@ function monitor(node) {
         </label>
         <div class="legend"><span>↓ Decrease</span><span>↑ Increase</span></div>
       </div>
+      <div class="solo" hidden>Original only · No repair comparison</div>
       <div class="plot">
         <canvas></canvas><div class="region" hidden></div><div class="head" hidden></div>
         <div class="probe" hidden></div><div class="readings" hidden></div>
@@ -161,6 +164,10 @@ function monitor(node) {
       ["Noise mix", 7, null, 1],
     ]],
   ];
+  const soloGroups = [
+    groups[0],
+    ["Flutter", "6–13 Hz", groups[1][2]],
+  ];
   views.forEach((button, i) => button.onclick = () => {
     change = i === 0;
     views.forEach((b, j) => b.setAttribute("aria-pressed", String(j === i)));
@@ -187,9 +194,10 @@ function monitor(node) {
     if (!buffers) return;
     const trace = clip.trace, dx = w * clip.hop / buffers[0].duration;
     const header = h < 270 ? 17 : 21;
-    const step = (h - groups.length * header) / (trace[10] ? 6 : 5);
+    const sections = clip.original_only ? soloGroups : groups;
+    const step = (h - sections.length * header) / (clip.original_only ? 4 : trace[10] ? 6 : 5);
     let y = 0;
-    for (const [title, hint, items] of groups) {
+    for (const [title, hint, items] of sections) {
       g.fillStyle = "#10171e";
       g.fillRect(0, y, w, header);
       g.font = "600 11px system-ui";
@@ -199,7 +207,8 @@ function monitor(node) {
       g.fillStyle = "#bdcbd5";
       g.fillText(hint, w - g.measureText(hint).width - 6, y + header / 2 + 4);
       y += header;
-      for (const [label, a, b, max] of items) {
+      for (const [label, a, other, max] of items) {
+        const b = clip.original_only ? null : other;
         const counts = a === 8 ? trace[10] : null;
         if (a === 8 && !counts) continue; // Older cached diagnostics.
         const differential = change && b !== null;
@@ -238,7 +247,7 @@ function monitor(node) {
         } else {
           for (const k of [a, b]) {
             if (k === null) continue;
-            g.strokeStyle = b === null ? "#e1be67" : k === a ? pink : teal;
+            g.strokeStyle = clip.original_only ? pink : b === null ? "#e1be67" : k === a ? pink : teal;
             g.beginPath();
             trace[k].forEach((v, j) => {
               if (counts && !counts[j]) return;
@@ -286,11 +295,16 @@ function monitor(node) {
     for (let j = first; j < last; j++) {
       n += counts[j];
       before += counts[j] * clip.trace[8][j] ** 2;
-      after += counts[j] * clip.trace[9][j] ** 2;
+      if (!clip.original_only) after += counts[j] * clip.trace[9][j] ** 2;
     }
     flutter.style.color = "";
     if (!n) {
       flutter.textContent = "No decays detected";
+      return;
+    }
+    if (clip.original_only) {
+      flutter.textContent = Math.sqrt(before / n).toFixed(3) + " dB · " +
+        (n * 0.005).toFixed(2) + " s";
       return;
     }
     if (change) {
@@ -354,6 +368,12 @@ function monitor(node) {
   volume.oninput();
   function ready(enabled) {
     for (const b of root.querySelectorAll("button:not(.mute)")) b.disabled = !enabled;
+    const solo = enabled && !!clip.original_only;
+    root.classList.toggle("original-only", solo);
+    find(".solo").hidden = !solo;
+    if (solo) {
+      for (const button of [...sources, ...views]) button.disabled = true;
+    }
     head.hidden = !enabled;
     if (!enabled) {
       flutter.hidden = true;
@@ -373,6 +393,7 @@ function monitor(node) {
     if (buffers) marker();
   }
   function gain(i) {
+    if (clip.original_only) return 1;
     return mode === 2 ? (i ? -1 : 1) * clip.diff : Number(mode === i);
   }
   function choose(i) {
@@ -509,7 +530,7 @@ function monitor(node) {
       hi = audio[0].duration;
       ready(true);
       find(".duration").textContent = "/ " + format(hi);
-      find("small").textContent = "×" + Number(clip.diff.toFixed(2));
+      find("small").textContent = clip.original_only ? "" : "×" + Number(clip.diff.toFixed(2));
       plot();
       draw();
     } catch (e) {

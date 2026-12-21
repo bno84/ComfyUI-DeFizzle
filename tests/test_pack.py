@@ -23,7 +23,7 @@ class PackTest(unittest.TestCase):
 
     def test_connections_and_bypass(self):
         self.assertEqual(
-            list(pack.DeFizzleMonitor.INPUT_TYPES()["required"]),
+            [key for group in pack.DeFizzleMonitor.INPUT_TYPES().values() for key in group],
             list(pack.DeFizzle.RETURN_NAMES),
         )
         a, b, d = pack.DeFizzle().process(self.audio, 0, 0, 0.5, "cpu", 42)
@@ -42,6 +42,29 @@ class PackTest(unittest.TestCase):
                 for f in clip["files"]:
                     rate, x = wavfile.read(Path(tmp) / f)
                     self.assertEqual((rate, len(x)), (48000, 10011))
+
+    def test_monitor_original_only(self):
+        monitor = pack.DeFizzleMonitor().monitor
+        audio = dict(self.audio, waveform=self.audio["waveform"] * 100)
+        before = audio["waveform"].clone()
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict(
+                sys.modules,
+                folder_paths=types.SimpleNamespace(get_temp_directory=lambda: tmp),
+            ),
+        ):
+            for args in [(audio,), (audio, audio)]:
+                clips = monitor(*args)["ui"]["defizzle"]
+                self.assertEqual(len(clips), 2)
+                for clip in clips:
+                    self.assertTrue(clip["original_only"])
+                    self.assertEqual(len(clip["files"]), 1)
+                    self.assertIsNone(clip["diff"])
+                    self.assertIsNone(clip["trace"][3])
+                    self.assertEqual(len(clip["trace"][0]), 6)
+                    self.assertEqual(len(clip["trace"][10]), 6)
+        self.assertTrue(torch.equal(before, audio["waveform"]))
 
     def test_long_stereo(self):
         x = torch.randn(1, 2, 1920).repeat(1, 1, 301) * 0.03

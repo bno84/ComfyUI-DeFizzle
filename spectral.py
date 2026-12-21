@@ -51,7 +51,7 @@ def decay_mask(level):
     return mask
 
 
-def spectral_flutter(original, repaired):
+def spectral_flutter(original, repaired=None):
     """Two 40 ms traces and the number of valid 5 ms observations per bin."""
     samples = original.shape[-1]
     result = np.zeros((3, (samples + P - 1) // P))
@@ -64,7 +64,7 @@ def spectral_flutter(original, repaired):
     bins = (frames * HOP + WINDOW // 2) // P
     counts = result[2]
     np.add.at(counts, bins, 1)
-    for i in range(2):
+    for i in range(1 if repaired is None else 2):
         shape = db(bands if i == 0 else band_levels(repaired))
         shape -= shape.mean(0)
         flutter = signal.sosfiltfilt(FILTER, shape, axis=-1)

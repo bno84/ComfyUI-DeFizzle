@@ -148,29 +148,47 @@ class DeFizzleMonitor:
     @classmethod
     def INPUT_TYPES(cls):
         return {
-            "required": {
-                "original": ("AUDIO",),
+            "required": {"original": ("AUDIO",)},
+            "optional": {
                 "repaired": ("AUDIO",),
                 "diagnostics": (DIAG,),
-            }
+            },
         }
 
-    def monitor(self, original, repaired, diagnostics):
+    def monitor(self, original, repaired=None, diagnostics=None):
         import folder_paths
 
-        a, b = original["waveform"], repaired["waveform"]
+        a = original["waveform"]
         if (
-            a.shape != b.shape
+            original["sample_rate"] != S or a.ndim != 3
+            or a.shape[1] not in (1, 2) or not a.numel()
+        ):
+            raise ValueError("DeFizzle Monitor expects nonempty 48 kHz mono or stereo audio")
+        # A bypassed processor may route the same AUDIO to both sockets.
+        # Only a complete set of outputs supports a repair comparison.
+        compare = repaired is not None and diagnostics is not None
+        if compare and (
+            a.shape != repaired["waveform"].shape
             or a.shape[-1] != diagnostics["samples"]
             or len(a) != len(diagnostics["traces"])
-            or original["sample_rate"] != S
             or repaired["sample_rate"] != S
         ):
             raise ValueError("Connect all three outputs from the same DeFizzle node")
         clips = []
-        for x, y, trace in zip(a, b, diagnostics["traces"]):
-            pair = torch.stack([x, y]).detach().cpu().float()
-            pair /= pair.abs().amax().clamp_min(1)
+        for i, x in enumerate(a):
+            if compare:
+                pair = torch.stack([x, repaired["waveform"][i]]).detach().cpu().float()
+                trace = diagnostics["traces"][i]
+            else:
+                x = x.detach().cpu().float()
+                source = x.numpy()
+                spectral, _, counts = spectral_flutter(source)
+                # Keep the comparison trace indices stable. Missing data is
+                # distinct from measured silence or a zero repair amount.
+                trace = features(source).round(5).tolist() + [None] * 5
+                trace.extend([spectral.round(5).tolist(), None, counts.tolist()])
+                pair = x.unsqueeze(0)
+            pair = pair / pair.abs().amax().clamp_min(1)
             files = []
             for item in pair:
                 with tempfile.NamedTemporaryFile(
@@ -184,11 +202,12 @@ class DeFizzleMonitor:
             clips.append(
                 {
                     "files": files,
-                    "hop": diagnostics["hop"] / S,
+                    "hop": (diagnostics["hop"] if compare else P) / S,
                     "trace": trace,
+                    "original_only": not compare,
                     "diff": min(
                         4.0, 0.95 / max(1e-6, float((pair[0] - pair[1]).abs().max()))
-                    ),
+                    ) if compare else None,
                 }
             )
         return {"ui": {"defizzle": clips}}

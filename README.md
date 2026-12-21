@@ -32,7 +32,9 @@ Saved widget values are converted approximately. The previous 1.5× gain and 4×
 
 ## DeFizzle Monitor
 
-Connect **original**, **repaired** and **diagnostics** directly to their matching sockets. The diagnostics contain measurements only. The monitor writes two temporary 16-bit WAV previews per batch item. The graph's audio retains floating-point precision.
+For comparison, connect **original**, **repaired** and **diagnostics** directly to their matching sockets. The diagnostics contain measurements only. The comparison writes two temporary 16-bit WAV previews per batch item. The graph's audio retains floating-point precision.
+
+Bypass DeFizzle and run the workflow again, or connect 48 kHz audio directly to **original**. When either optional input is missing, the monitor plays the original and measures repetition, periodic gain fluctuation and both types of flutter. It writes one temporary WAV per clip. Re-enable DeFizzle and run again to restore comparison.
 
 Click the chart to seek or drag to loop a passage. The footer shows the selected range and its duration. **Reset loop** restores the full track. Volume and mute affect playback only.
 
