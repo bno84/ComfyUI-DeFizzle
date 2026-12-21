@@ -2,7 +2,7 @@
 
 Two ComfyUI nodes for investigating and reducing repeating treble textures in generated music. Designed around the 40 ms decoder period heard in ACE Music Flash and YuE2. Try it on sustained S and F sounds or cymbals. Listen for softened attacks and swishing tails before keeping a repair.
 
-[Why an S can sound fizzy](docs/artifacts.md) illustrates the two repeating patterns, compares measurements from six clips and explains how to judge a repair by ear.
+[Repeating noise and level fluctuations in ACE Music Flash and YuE2](docs/artifacts.md) illustrates the two repeating patterns, compares measurements from six clips and explains how to judge a repair by ear.
 
 ## Install
 

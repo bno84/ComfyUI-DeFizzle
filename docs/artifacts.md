@@ -1,18 +1,17 @@
-# Why an S can sound fizzy
+# Repeating noise and level fluctuations in ACE Music Flash and YuE2
 
-Hold an **S** for a moment. The hiss can stay at roughly the same level while its fine detail keeps changing. Now imagine looping one tiny piece of that hiss 25 times a second. Even at the same volume, it can take on a buzzy, digital texture.
+In the clips we tested, two high-frequency artifacts were especially noticeable in ACE Music Flash and, to a lesser extent, in YuE2. Both can make vocal **S** and **F** sounds and cymbal tails sound rough or buzzy.
 
-There’s a second way to spoil the sound. Keep generating fresh noise, but make its level follow the same jagged path every 40 milliseconds. You can hear a rough pulse even though the noise itself never repeats.
+- **Repeating noise.** The same fine detail in the noise waveform recurs every 40 ms.
+- **Periodic level fluctuations.** The same pattern of peaks and dips in the noise level recurs every 40 ms, even when the waveform itself changes.
 
 ![Four illustrations of six 40 ms intervals. First both the outline and grain repeat, then only the outline, then only the grain, and finally neither.](grain-labels.png)
 
-Follow the tall spike in the **outline**, then the dark patch in the **grain** underneath. In the middle two rows, one keeps coming back while the other changes. The drawing exaggerates both effects. Real recordings can repeat only partially, in a few frequency bands, for a fraction of a second.
-
-DeFizzle tries to break up both patterns while keeping the shape of the sound. A cymbal should still hit sharply and fade away. The aim is to keep that decay intact, including its natural variation.
+The outline represents the noise level and the grain represents the waveform detail. The illustration exaggerates both patterns to show how they can occur together or independently.
 
 ## What we can detect
 
-The strongest clue is **the same fine detail returning at the same delay across a broad range of frequencies**. At 48 kHz, 40 ms is 1,920 samples. We’ve heard and measured this pattern in ACE Music Flash and YuE2 clips, particularly on consonants and cymbals. The timing gives us something specific to test. It doesn't tell us on its own whether the sound bothers a listener.
+The strongest clue is **the same fine detail returning at the same delay across a broad range of frequencies**. At 48 kHz, 40 ms is 1,920 samples. The timing gives us something specific to test. It doesn't tell us on its own whether the sound bothers a listener.
 
 | What to listen for | What DeFizzle checks | How much to trust it |
 | --- | --- | --- |
