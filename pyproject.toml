@@ -1,0 +1,15 @@
+[project]
+name = "comfyui-defizzle"
+description = "Reduce repeating high-frequency noise and periodic gain fluctuations in 48 kHz generated music. Audition changes on a synchronized timeline."
+version = "0.1.0"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = ["numpy", "scipy", "torch"]
+
+[project.urls]
+Repository = "https://github.com/bno84/ComfyUI-DeFizzle"
+
+[tool.comfy]
+PublisherId = "bno84"
+DisplayName = "DeFizzle"
+"requires-comfyui" = ">=0.38.0"

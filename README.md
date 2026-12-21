@@ -1,0 +1,26 @@
+# DeFizzle
+
+Two ComfyUI nodes for investigating and reducing repeating treble textures in generated music. Designed around the 40 ms decoder period heard in ACE Music Flash and YuE2. Try it on sustained S and F sounds or cymbals. Listen for softened attacks and swishing tails before keeping a repair.
+
+## Install
+
+Place this repository under ComfyUI's custom_nodes, install requirements.txt in the ComfyUI environment, restart ComfyUI and refresh the browser. Uses the existing PyTorch installation. No model downloads.
+
+## DeFizzle
+
+Connect 48 kHz mono or stereo AUDIO. Find both nodes under **audio / DeFizzle**. Each control can be set to zero to bypass that stage.
+
+1. **Periodic gain correction** (default 1.5, up to 2) estimates repeating level variations across overlapping frequency bands. It adjusts gain in each band before noise substitution. Uses CPU and skips clips shorter than 480 ms.
+2. **Noise substitution** (default 4, up to 32) detects waveform repetition at 40, 80 and 120 ms. It subtracts predictable treble and mixes in seeded noise shaped by local spectral power and stereo correlation. Higher values affect more regions. The treatment fades in from 3.5 to 5.1 kHz and out from 17 to 19 kHz. Skips clips shorter than 140 ms.
+
+CPU is the default. GPU uses CUDA or ROCm for noise substitution. Change the seed for a different noise realization. The repaired output scales down if necessary to avoid clipping.
+
+## DeFizzle Monitor
+
+Connect **original**, **repaired** and **diagnostics** directly to their matching sockets. The diagnostics contain measurements only. The monitor writes two temporary 16-bit WAV previews per batch item. The graph's audio retains floating-point precision.
+
+Run the graph. Click the chart to seek, drag to loop and press Reset loop to restore the full track. With the widget focused use Space for playback, O for original, R for repaired and D for the amplified original minus repaired signal. The readout follows the playhead.
+
+The upper three plots compare original (pink) and repaired (teal) treble at 4–16 kHz. They show absolute 40 ms correlation, power modulation at 75–1200 Hz harmonics of 25 Hz, and 6–13 Hz level flutter. Flutter includes genuine musical dynamics. A lower score alone does not establish better sound.
+
+The bottom two plots show broadband repeat evidence and average squared noise mixing coefficient from the substitution stage. Both are zero when bypassed. All plots use 40 ms steps.

@@ -1,0 +1,184 @@
+"""ComfyUI nodes. Only the monitor writes temporary playback files."""
+
+import os
+import tempfile
+
+import numpy as np
+from scipy.io import wavfile
+from scipy import signal, ndimage
+import torch
+
+from .gain import correct, P, S
+from .substitution import substitute
+
+DIAG = "DEFIZZLE_DIAGNOSTICS"
+
+
+def features(x):
+    """One value per 40 ms. Flutter includes genuine musical dynamics."""
+    a = signal.sosfilt(
+        signal.butter(4, [4000, 16000], fs=S, btype="bandpass", output="sos"),
+        x,
+        axis=-1,
+    )
+    v = np.pad(a, ((0, 0), (0, -a.shape[-1] % P))).reshape(len(x), -1, P)
+    energy = (v * v).sum((0, 2))
+    corr = np.abs((v[:, 1:] * v[:, :-1]).sum((0, 2))) / np.sqrt(
+        energy[1:] * energy[:-1] + 1e-24
+    )
+    p = (v * v).mean(0)
+    z = np.fft.rfft(p / (1e-12 + p.mean(1, keepdims=True)))[:, 3:49] / P
+    pulse = np.linalg.norm(ndimage.uniform_filter1d(z, 25, axis=0), axis=1)
+    db = 10 * np.log10(1e-12 + (v.reshape(len(x), -1, 240) ** 2).mean((0, 2)))
+    filt = signal.butter(4, [6, 13], fs=200, btype="bandpass", output="sos")
+    fl = signal.sosfiltfilt(filt, db, padlen=min(len(db) - 1, 27))
+    flutter = np.sqrt(
+        ndimage.uniform_filter1d(fl * fl, 80).clip(0).reshape(-1, 8).mean(1)
+    )
+    return np.stack([np.r_[0, corr], pulse, flutter])
+
+
+class DeFizzle:
+    CATEGORY = "audio/DeFizzle"
+    RETURN_TYPES = ("AUDIO", "AUDIO", DIAG)
+    RETURN_NAMES = ("original", "repaired", "diagnostics")
+    FUNCTION = "process"
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "audio": ("AUDIO",),
+                "periodic_gain_correction": (
+                    "FLOAT",
+                    {
+                        "default": 1.5,
+                        "min": 0.0,
+                        "max": 2.0,
+                        "step": 0.1,
+                        "tooltip": "Reduce repeating 40 ms level fluctuations. Set to 0 to bypass.",
+                    },
+                ),
+                "noise_substitution": (
+                    "FLOAT",
+                    {
+                        "default": 4.0,
+                        "min": 0.0,
+                        "max": 32.0,
+                        "step": 0.25,
+                        "tooltip": "Subtract repeating treble and substitute locally shaped stereo noise. High values affect more of the signal.",
+                    },
+                ),
+                "seed": (
+                    "INT",
+                    {
+                        "default": 42,
+                        "min": 0,
+                        "max": 2**32 - 1,
+                        "control_after_generate": False,
+                    },
+                ),
+                "backend": (
+                    ["cpu", "gpu"],
+                    {
+                        "tooltip": "Noise substitution only. Periodic gain correction runs on CPU."
+                    },
+                ),
+            }
+        }
+
+    @torch.inference_mode()
+    def process(
+        self, audio, periodic_gain_correction, noise_substitution, seed, backend
+    ):
+        wave = audio["waveform"]
+        if (
+            audio["sample_rate"] != S
+            or wave.ndim != 3
+            or wave.shape[1] not in (1, 2)
+            or not wave.numel()
+        ):
+            raise ValueError("DeFizzle expects nonempty 48 kHz mono or stereo audio")
+        device = "cpu"
+        if backend == "gpu" and noise_substitution:
+            from comfy.model_management import get_torch_device
+
+            device = get_torch_device()
+            if device.type != "cuda":
+                raise ValueError("Select CPU or use CUDA/ROCm for noise substitution")
+        repaired = []
+        traces = []
+        for i, item in enumerate(wave):
+            x = item.cpu().float()
+            e = torch.from_numpy(correct(x.numpy(), periodic_gain_correction))
+            y, gate = substitute(e, noise_substitution, seed + i, device)
+            if noise_substitution or periodic_gain_correction:
+                y = y / y.abs().amax().clamp_min(1)
+            repaired.append(y.to(item))
+            activation = (
+                np.pad(gate.numpy(), ((0, 0), (0, -gate.shape[1] % 8)), mode="edge")
+                .reshape(2, -1, 8)
+                .mean(2)
+            )
+            trace = np.vstack([features(x.numpy()), features(y.numpy()), activation])
+            traces.append(trace.round(5).tolist())
+        return (
+            audio,
+            {**audio, "waveform": torch.stack(repaired)},
+            {"hop": P, "samples": wave.shape[-1], "traces": traces},
+        )
+
+
+class DeFizzleMonitor:
+    CATEGORY = "audio/DeFizzle"
+    RETURN_TYPES = ()
+    FUNCTION = "monitor"
+    OUTPUT_NODE = True
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "original": ("AUDIO",),
+                "repaired": ("AUDIO",),
+                "diagnostics": (DIAG,),
+            }
+        }
+
+    def monitor(self, original, repaired, diagnostics):
+        import folder_paths
+
+        a, b = original["waveform"], repaired["waveform"]
+        if (
+            a.shape != b.shape
+            or a.shape[-1] != diagnostics["samples"]
+            or len(a) != len(diagnostics["traces"])
+            or original["sample_rate"] != S
+            or repaired["sample_rate"] != S
+        ):
+            raise ValueError("Connect all three outputs from the same DeFizzle node")
+        clips = []
+        for x, y, trace in zip(a, b, diagnostics["traces"]):
+            pair = torch.stack([x, y]).detach().cpu().float()
+            pair /= pair.abs().amax().clamp_min(1)
+            files = []
+            for item in pair:
+                with tempfile.NamedTemporaryFile(
+                    dir=folder_paths.get_temp_directory(),
+                    prefix="defizzle_",
+                    suffix=".wav",
+                    delete=False,
+                ) as f:
+                    wavfile.write(f, S, (item.numpy().T * 32767).round().astype("<i2"))
+                    files.append(os.path.basename(f.name))
+            clips.append(
+                {
+                    "files": files,
+                    "hop": diagnostics["hop"] / S,
+                    "trace": trace,
+                    "diff": min(
+                        4.0, 0.95 / max(1e-6, float((pair[0] - pair[1]).abs().max()))
+                    ),
+                }
+            )
+        return {"ui": {"defizzle": clips}}
