@@ -75,7 +75,7 @@ class DeFizzle:
                         "default": 42,
                         "min": 0,
                         "max": 2**32 - 1,
-                        "control_after_generate": False,
+                        "control_after_generate": "fixed",
                     },
                 ),
                 "backend": (

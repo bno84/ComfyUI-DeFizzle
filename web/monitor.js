@@ -378,6 +378,18 @@ function monitor(node) {
 app.registerExtension({
   name: "bno84.DeFizzle.Monitor",
   beforeRegisterNodeDef(type, data) {
+    if (data.name === "DeFizzle") {
+      const configure = type.prototype.configure;
+      type.prototype.configure = function (info, ...args) {
+        // Older graphs stored the backend immediately after the seed.
+        const values = info?.widgets_values;
+        if (Array.isArray(values) && values.length === 4 && ["cpu", "gpu"].includes(values[3])) {
+          info = { ...info, widgets_values: [...values.slice(0, 3), "fixed", values[3]] };
+        }
+        return configure.call(this, info, ...args);
+      };
+      return;
+    }
     if (data.name !== "DeFizzleMonitor") return;
     const p = type.prototype,
       created = p.onNodeCreated,
