@@ -45,6 +45,14 @@ On one 12-second ACE vocal excerpt, correcting the level ripple alone barely cha
 
 These are averages over 4–16 kHz audio. Repetition measures absolute correlation between adjacent 40 ms intervals. Ripple measures recurring power variations at multiples of 25 Hz from 75 to 1,200 Hz.
 
-Across six selected excerpts, combining the two treatments reduced repetition on all six and ripple on five. In listening comparisons, a vocal F sounded more natural with selective replacement. Forcing replacement across the treble on a metal track softened drum attacks and gave cymbals a swishing tail.
+Across six selected excerpts, combining the two treatments reduced repetition on all six and ripple on five. Forcing replacement across the treble on a metal track softened drum attacks and gave cymbals a swishing tail.
 
 Neither measure reliably distinguishes audible damage from musical repetition. We have no measured false-positive or miss rates. The underwater quality of some processed cymbal tails also remains poorly captured by either measure.
+
+## How audible was the level correction?
+
+In a separate four-second test on the ACE vocal *Follows*, level correction alone reduced measured ripple by 44%. The change was barely audible. Selective noise replacement made a much clearer difference to the F in “follows.”
+
+On the YuE2 jazz excerpt, level correction alone slightly increased the ripple. At the strongest setting tested, ripple exceeded the untreated level on all six excerpts. On *Djent*, we also heard a wobble and a shift in tonal balance.
+
+How much the level ripple contributes to the perceived fizzle independently of waveform repetition remains an open question.
