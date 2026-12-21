@@ -13,6 +13,9 @@ see what changed.
 
 ![DeFizzle and DeFizzle Monitor in the example workflow](docs/workflow-screenshot.png)
 
+Both nodes are **experimental**. Controls, defaults and measurements may still
+change between releases, and saved workflows may need their values re-entered.
+
 Accepts 48 kHz mono or stereo audio only. Resample other rates first. Listen
 for softened attacks and swishing cymbal tails before keeping a repair.
 

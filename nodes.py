@@ -41,6 +41,7 @@ def features(x):
 
 class DeFizzle:
     CATEGORY = "audio/DeFizzle"
+    EXPERIMENTAL = True
     RETURN_TYPES = ("AUDIO", "AUDIO", DIAG)
     RETURN_NAMES = ("original", "repaired", "diagnostics")
     FUNCTION = "process"
@@ -141,6 +142,7 @@ class DeFizzle:
 
 class DeFizzleMonitor:
     CATEGORY = "audio/DeFizzle"
+    EXPERIMENTAL = True
     RETURN_TYPES = ()
     FUNCTION = "monitor"
     OUTPUT_NODE = True
