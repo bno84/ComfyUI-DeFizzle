@@ -4,8 +4,83 @@ Four-second excerpts, before and after DeFizzle with its default settings on
 the GPU backend. Each song was repaired whole, then cut, so the clips sound as
 they would in a workflow. Both files of a pair share the same level.
 
-Download a pair and switch between them in a player that keeps the position,
-or run the original through the example workflow.
+Each video plays the FLAC excerpt unchanged over its spectrogram. For a closer
+comparison, download a pair and switch between them in a player that keeps
+the position.
+
+## Follows · ACE Music Flash
+
+Listen for: sustained S sounds in the vocal.
+
+Original
+
+https://github.com/user-attachments/assets/d35ad257-cf6a-4c0a-b83b-8786d347dff9
+
+Repaired
+
+https://github.com/user-attachments/assets/22d8102b-a2c5-4009-b55b-5325493ae967
+
+## A Little More Certain · ACE Music Flash
+
+Listen for: S and F sounds in the vocal.
+
+Original
+
+https://github.com/user-attachments/assets/94ece4de-1d3b-40d7-ad98-77fcfe3d02df
+
+Repaired
+
+https://github.com/user-attachments/assets/77969306-88da-47bf-90c9-727d9414eb49
+
+## Djent · ACE Music Flash
+
+Listen for side effects: new swishing or wobble in the cymbals.
+
+Original
+
+https://github.com/user-attachments/assets/6e1f624b-2b50-4ec9-8738-9d1513e2fc47
+
+Repaired
+
+https://github.com/user-attachments/assets/a93eff72-0e74-4e58-b3e5-8b754eb6b109
+
+## Jazz · ACE Music Flash
+
+Listen for: cymbal and treble texture.
+
+Original
+
+https://github.com/user-attachments/assets/709114c2-cc42-4600-b6b8-4baad35a4a70
+
+Repaired
+
+https://github.com/user-attachments/assets/6426246b-5e65-45af-8d21-eeed7a12cba5
+
+## Jazz · YuE2
+
+Listen for: cymbal and treble texture.
+
+Original
+
+https://github.com/user-attachments/assets/674bfdde-13ae-4568-bca4-51afe63391f9
+
+Repaired
+
+https://github.com/user-attachments/assets/e2d15c36-12a4-4754-91d6-33fcc7d7e1bf
+
+## Cymbals · YuE2
+
+Listen for: crash and ride tails.
+
+Original
+
+https://github.com/user-attachments/assets/7c7c2a79-51c2-40b2-b855-9d2d4abf21fb
+
+Repaired
+
+https://github.com/user-attachments/assets/11f14d8b-91b1-489d-84c7-ab52ac05778d
+
+## Downloads
 
 | Clip | Model | Listen for | Original | Repaired | 40 ms repetition |
 |---|---|---|---|---|---:|

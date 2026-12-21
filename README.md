@@ -23,19 +23,21 @@ for softened attacks and swishing cymbal tails before keeping a repair.
 covers the noise experiment, independent measurements and the AAC research
 behind noise substitution.
 
-## A/B examples
+## A/B example
 
-Four-second excerpts, before and after DeFizzle with its defaults.
-[More about these clips](docs/examples/README.md).
+A Little More Certain, from ACE Music Flash, before and after DeFizzle with
+its defaults. Listen for the S and F sounds in the vocal.
 
-| Clip | Listen for | Before | After |
-|---|---|---|---|
-| Follows (ACE Music Flash) | Sustained S sounds in the vocal | [original](docs/examples/follows-original.flac) | [repaired](docs/examples/follows-repaired.flac) |
-| A Little More Certain (ACE Music Flash) | S and F sounds in the vocal | [original](docs/examples/certain-original.flac) | [repaired](docs/examples/certain-repaired.flac) |
-| Djent (ACE Music Flash) | Side effects: new swishing or wobble in the cymbals | [original](docs/examples/djent-original.flac) | [repaired](docs/examples/djent-repaired.flac) |
-| Jazz (ACE Music Flash) | Cymbal and treble texture | [original](docs/examples/ace-jazz-original.flac) | [repaired](docs/examples/ace-jazz-repaired.flac) |
-| Jazz (YuE2) | Cymbal and treble texture | [original](docs/examples/yue2-jazz-original.flac) | [repaired](docs/examples/yue2-jazz-repaired.flac) |
-| Cymbals (YuE2) | Crash and ride tails | [original](docs/examples/cymbals-original.flac) | [repaired](docs/examples/cymbals-repaired.flac) |
+Original
+
+https://github.com/user-attachments/assets/94ece4de-1d3b-40d7-ad98-77fcfe3d02df
+
+Repaired
+
+https://github.com/user-attachments/assets/77969306-88da-47bf-90c9-727d9414eb49
+
+[Hear all six examples](docs/examples/README.md), including cymbals, jazz and
+a clip that shows side effects.
 
 ## Install
 
