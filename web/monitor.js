@@ -31,14 +31,25 @@ function monitor(node) {
       time { margin-left:4px; font-size:14px; font-weight:600 }
       .duration, footer { color:#b5c5d2 }
       .volume { margin-left:auto; display:flex; align-items:center; gap:4px }
-      input { accent-color:#60dfd1; width:clamp(54px,15cqw,110px); cursor:pointer; margin:0 }
+      .volume input { accent-color:#60dfd1; width:clamp(54px,15cqw,110px); cursor:pointer; margin:0 }
       .sources { display:grid; grid-template-columns:1fr 1fr 1.25fr; gap:6px }
       .sources button { color:var(--ink); gap:8px }
       [aria-pressed=true] { background:var(--ink); border-color:var(--ink); color:#10191f !important }
       kbd { font:600 10px system-ui; border:1px solid; border-radius:4px; padding:1px 4px; opacity:.75 }
-      .plot { position:relative; flex:1; min-height:190px; overflow:hidden; border-radius:4px; background:#1b252e }
+      .views, .legend, .fit:not([hidden]) { display:flex; align-items:center; gap:6px }
+      .views { --ink:#c5d6e1; font-size:11px }
+      .views button { height:25px; padding:0 7px; font-size:11px }
+      .fit { cursor:pointer }
+      .fit input { margin:0; accent-color:#60dfd1 }
+      .legend { margin-left:auto; color:#60dfd1; gap:10px }
+      .legend span:last-child { color:#ffb574 }
+      .probe { position:absolute; inset-block:0; border-left:1px dashed #c9dbe5; pointer-events:none }
+      .readings span { position:absolute; right:5px; background:#141a20; padding:0 3px;
+        font-size:11px; pointer-events:none }
+      .readings:not([hidden]) ~ .flutter { visibility:hidden }
+      .plot { position:relative; flex:1; min-height:160px; overflow:hidden; border-radius:4px; background:#1b252e }
       canvas { display:block; position:absolute; width:100%; height:100%; touch-action:none; cursor:crosshair }
-      .flutter { position:absolute; top:50%; right:5px; pointer-events:none; font-size:11px;
+      .flutter { position:absolute; right:5px; pointer-events:none; font-size:11px;
         background:#202e38; padding:0 3px; border-radius:3px }
       .flutter span:first-child { color:#efa4a2 }
       .flutter span:last-child { color:#60dfd1 }
@@ -80,8 +91,17 @@ function monitor(node) {
         <button style="--ink:#60dfd1">Repaired <kbd>R</kbd></button>
         <button style="--ink:#f2ce80" title="Original minus repaired">Difference <small></small> <kbd>D</kbd></button>
       </div>
+      <div class="views" role="group" aria-label="Chart view">
+        <button aria-pressed="true" title="Repaired minus original">Change</button>
+        <button aria-pressed="false">Both traces</button>
+        <label class="fit" title="Scale each change plot to its largest change in this clip">
+          <input type="checkbox" checked>Fit clip
+        </label>
+        <div class="legend"><span>↓ Decrease</span><span>↑ Increase</span></div>
+      </div>
       <div class="plot">
         <canvas></canvas><div class="region" hidden></div><div class="head" hidden></div>
+        <div class="probe" hidden></div><div class="readings" hidden></div>
         <div class="flutter" hidden></div>
       </div>
       <footer><span>Run the workflow to load audio.</span><button disabled>Reset loop</button></footer>
@@ -100,10 +120,10 @@ function monitor(node) {
     serialize: false,
     hideOnZoom: false,
     hideInPanel: true,
-    getMinHeight: () => 330,
+    getMinHeight: () => 450,
   });
   widget.serialize = false;
-  node.setSize([Math.max(node.size[0], 520), Math.max(node.size[1], 430)]);
+  node.setSize([Math.max(node.size[0], 520), Math.max(node.size[1], 640)]);
   let clips = [],
     clip,
     ctx,
@@ -122,53 +142,136 @@ function monitor(node) {
     return Math.floor(n / 6000) + ":" + String(Math.floor(n / 100) % 60).padStart(2, "0") +
       "." + String(n % 100).padStart(2, "0");
   }
-  // Only redraw the traces on resize or clip changes.
+  const views = [...root.querySelectorAll(".views button")];
+  const fit = find(".fit input"), legend = find(".legend");
+  const probe = find(".probe"), readings = find(".readings");
+  let change = true;
+  const teal = "#60dfd1", orange = "#ffb574", pink = "#efa4a2";
+  const groups = [
+    ["Repair targets", "↓ Lower is better", [
+      ["40 ms repetition", 0, 3, 1],
+      ["Periodic gain fluctuation", 1, 4, 0.6],
+    ]],
+    ["Potential side effects", "↑ Watch for increases", [
+      ["Level flutter · 6–13 Hz", 2, 5, 7],
+      ["Spectral flutter · decays", 8, 9, 2],
+    ]],
+    ["Repair activity", "", [
+      ["Repeat evidence", 6, null, 1],
+      ["Noise mix", 7, null, 1],
+    ]],
+  ];
+  views.forEach((button, i) => button.onclick = () => {
+    change = i === 0;
+    views.forEach((b, j) => b.setAttribute("aria-pressed", String(j === i)));
+    find(".fit").hidden = !change;
+    legend.firstElementChild.textContent = change ? "↓ Decrease" : "Repaired";
+    legend.lastElementChild.textContent = change ? "↑ Increase" : "Original";
+    legend.lastElementChild.style.color = change ? orange : pink;
+    plot();
+    draw();
+  });
+  fit.onchange = plot;
+
+  // Keep the playhead and pointer separate from the static chart.
+  let rows = [];
   function plot() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
     canvas.width = w * 2;
     canvas.height = h * 2;
     g.scale(2, 2);
+    probe.hidden = readings.hidden = true;
+    readings.replaceChildren();
+    rows = [];
     if (!buffers) return;
-    const scale = w / buffers[0].duration;
-    g.font = "11px system-ui";
-    const rows = [
-      ["40 ms repetition", 0, 3, 1],
-      ["Periodic gain fluctuation", 1, 4, 0.6],
-      ["Level flutter · 6–13 Hz", 2, 5, 7],
-      ...(clip.trace[10] ? [["Spectral flutter · decays", 8, 9, 2]] : []),
-      ["Repeat evidence", 6, null, 1],
-      ["Noise mix", 7, null, 1],
-    ];
-    const step = h / rows.length;
-    rows.forEach(([label, a, b, max], i) => {
-      const y = i * step;
-      g.fillStyle = i % 2 ? "#202e38" : "#1b252e";
-      g.fillRect(0, y, w, step);
-      g.fillStyle = "#e1e9ed";
-      g.fillText(label, 6, y + 13);
-      for (const k of [a, b]) {
-        if (k === null) continue;
-        g.strokeStyle = b === null ? "#e1be67" : k === a ? "#efa4a2" : "#60dfd1";
-        g.beginPath();
-        let connected = false;
-        clip.trace[k].forEach((v, j) => {
-          if (a === 8 && !clip.trace[10][j]) {
-            connected = false;
-            return;
+    const trace = clip.trace, dx = w * clip.hop / buffers[0].duration;
+    const header = h < 270 ? 17 : 21;
+    const step = (h - groups.length * header) / (trace[10] ? 6 : 5);
+    let y = 0;
+    for (const [title, hint, items] of groups) {
+      g.fillStyle = "#10171e";
+      g.fillRect(0, y, w, header);
+      g.font = "600 11px system-ui";
+      g.fillStyle = "#e4edf4";
+      g.fillText(title, 6, y + header / 2 + 4);
+      g.font = "11px system-ui";
+      g.fillStyle = "#bdcbd5";
+      g.fillText(hint, w - g.measureText(hint).width - 6, y + header / 2 + 4);
+      y += header;
+      for (const [label, a, b, max] of items) {
+        const counts = a === 8 ? trace[10] : null;
+        if (a === 8 && !counts) continue; // Older cached diagnostics.
+        const differential = change && b !== null;
+        const unit = a === 2 || a === 8 ? " dB" : "";
+        const readout = document.createElement("span");
+        readout.style.top = y + "px";
+        readings.append(readout);
+        rows.push({ a, b, counts, differential, unit, readout });
+        if (counts) flutter.style.top = y + "px";
+        const top = y + 14, bottom = y + step - 2;
+        g.fillStyle = rows.length % 2 ? "#1b252e" : "#202e38";
+        g.fillRect(0, y, w, step);
+        g.fillStyle = "#dae4ea";
+        g.fillText(label, 6, y + 11);
+        if (counts) {
+          g.fillStyle = "#111920";
+          counts.forEach((n, j) => {
+            if (!n) g.fillRect(j * dx, top, dx + 0.3, bottom - top);
+          });
+        }
+        if (differential) {
+          const mid = (top + bottom) / 2;
+          const range = fit.checked ? trace[a].reduce((peak, v, j) =>
+            Math.max(peak, Math.abs(trace[b][j] - v)), 0.001) : max;
+          g.fillStyle = "#a9bbc7";
+          g.fillText("±" + range.toFixed(3) + unit, 13 + g.measureText(label).width, y + 11);
+          trace[a].forEach((v, j) => {
+            if (counts && !counts[j]) return;
+            const delta = trace[b][j] - v;
+            g.fillStyle = delta > 0 ? orange : teal;
+            g.fillRect(j * dx, mid, dx + 0.15,
+              -(mid - top) * Math.max(-1, Math.min(1, delta / range)));
+          });
+          g.fillStyle = "#adc3d06b";
+          g.fillRect(0, mid - 0.5, w, 1);
+        } else {
+          for (const k of [a, b]) {
+            if (k === null) continue;
+            g.strokeStyle = b === null ? "#e1be67" : k === a ? pink : teal;
+            g.beginPath();
+            trace[k].forEach((v, j) => {
+              if (counts && !counts[j]) return;
+              const x = j * dx, level = bottom - (bottom - top) * Math.min(1, v / max);
+              if (!j || (counts && !counts[j - 1])) g.moveTo(x, level);
+              else g.lineTo(x, level);
+              if (counts && !counts[j + 1]) g.lineTo(x + Math.max(1, dx), level);
+            });
+            g.stroke();
           }
-          const x = j * clip.hop * scale;
-          const level = y + step - 3 - (step - 19) * Math.min(1, v / max);
-          if (!connected) g.moveTo(x, level);
-          else g.lineTo(x, level);
-          if (a === 8 && !clip.trace[10][j + 1]) {
-            g.lineTo(x + Math.max(1, clip.hop * scale), level);
-          }
-          connected = true;
-        });
-        g.stroke();
+        }
+        y += step;
       }
-    });
+    }
+  }
+  function inspect(t) {
+    const j = Math.min(clip.trace[0].length - 1, Math.floor(t / clip.hop));
+    probe.hidden = readings.hidden = false;
+    probe.style.left = 100 * t / buffers[0].duration + "%";
+    for (const { a, b, counts, differential, unit, readout } of rows) {
+      const v = clip.trace[a][j];
+      readout.style.color = "#e4edf4";
+      if (counts && !counts[j]) {
+        readout.textContent = "No decay";
+      } else if (differential) {
+        const delta = clip.trace[b][j] - v;
+        if (delta) readout.style.color = delta > 0 ? orange : teal;
+        readout.textContent = (delta > 0 ? "+" : "") + delta.toFixed(3) + unit;
+      } else {
+        readout.textContent = v.toFixed(3) +
+          (b === null ? "" : " → " + clip.trace[b][j].toFixed(3)) + unit;
+      }
+    }
   }
   const observer = new ResizeObserver(plot);
   observer.observe(canvas);
@@ -185,8 +288,16 @@ function monitor(node) {
       before += counts[j] * clip.trace[8][j] ** 2;
       after += counts[j] * clip.trace[9][j] ** 2;
     }
+    flutter.style.color = "";
     if (!n) {
       flutter.textContent = "No decays detected";
+      return;
+    }
+    if (change) {
+      const delta = Math.sqrt(after / n) - Math.sqrt(before / n);
+      flutter.style.color = delta === 0 ? "" : delta > 0 ? orange : teal;
+      flutter.textContent = "Loop " + (delta > 0 ? "+" : "") + delta.toFixed(3) +
+        " dB · " + (n * 0.005).toFixed(2) + " s";
       return;
     }
     const value = (sum) => {
@@ -315,9 +426,12 @@ function monitor(node) {
     e.stopPropagation();
     root.focus();
     canvas.setPointerCapture(e.pointerId);
+    probe.hidden = readings.hidden = true;
     anchor = end = time(e);
   };
+  canvas.onpointerleave = () => { probe.hidden = readings.hidden = true; };
   canvas.onpointermove = (e) => {
+    if (buffers && anchor === null) inspect(time(e));
     if (anchor !== null) {
       end = time(e);
       draw();
@@ -349,6 +463,7 @@ function monitor(node) {
   diff.onclick = () => choose(mode === 2 ? previous : 2);
   root.onkeydown = (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.target === select) return;
+    if (e.target === fit && e.key === " ") { e.stopPropagation(); return; }
     if (e.target === volume && !["o", "r", "d", " "].includes(e.key.toLowerCase())) return;
     const b = ({
       o: original, r: repaired, d: diff, " ": play,

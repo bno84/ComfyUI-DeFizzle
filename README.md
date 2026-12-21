@@ -31,8 +31,12 @@ Click the chart to seek or drag to loop a passage. The footer shows the selected
 
 With the player focused, **Space** plays or pauses, **Home** returns to the loop start, and **← / →** skip one second within the loop. Use **O** for Original, **R** for Repaired and **D** for Difference. Difference plays original minus repaired at the gain shown on the button. Press **D** again to return to the previous track.
 
-The upper four plots compare original (pink) and repaired (teal) treble at 4–16 kHz. The first three show absolute 40 ms correlation, power modulation at 75–1200 Hz harmonics of 25 Hz, and 6–13 Hz level flutter. Flutter includes genuine musical dynamics. A lower score alone does not establish better sound.
+### Reading the charts
 
-**Spectral flutter** measures how the balance between six treble bands varies at 6–13 Hz during decays. Both traces use decay windows detected in the original. Gaps indicate no qualifying decay. The readout shows original → repaired in dB RMS and the total duration sampled within the loop, rounded to the chart’s 40 ms bins. A rise can flag swishing cymbal tails, though natural changes in timbre also register. Short selections can contain very little usable audio.
+**Change** shows repaired minus original for each measurement in 40 ms steps. Teal below zero means a decrease. Orange above zero means an increase. **Fit clip** scales each row to its largest absolute change and shows the range next to the label. Turn it off to compare clips on fixed scales. **Both traces** overlays the original (pink) and repaired (teal) values. Hover to inspect an interval.
 
-The bottom two plots show broadband repeat evidence and average squared noise mixing coefficient from the substitution stage. Both are zero when bypassed. All plots use 40 ms steps.
+- **Repair targets** show 40 ms repetition and periodic gain fluctuation in the 4–16 kHz band. Lower values generally indicate less repetition or modulation. The gain measurement covers harmonics of 25 Hz from 75 to 1200 Hz.
+- **Potential side effects** show 6–13 Hz flutter in treble level and spectral balance. Stronger repair can reduce repetition while making a cymbal tail less steady. Listen where flutter increases. Musical dynamics and changes in timbre also register.
+- **Repair activity** shows broadband repeat evidence and the average squared noise mixing coefficient. These stay on their original scales in both views and read zero when substitution is bypassed.
+
+**Spectral flutter** measures the balance between six treble bands during decays detected in the original. Gaps indicate no qualifying decay. The loop readout shows the change in RMS flutter in dB, or original → repaired in **Both traces**, alongside the duration sampled. Short selections can contain very little usable audio.
