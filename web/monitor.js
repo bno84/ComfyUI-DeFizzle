@@ -38,6 +38,10 @@ function monitor(node) {
       kbd { font:600 10px system-ui; border:1px solid; border-radius:4px; padding:1px 4px; opacity:.75 }
       .plot { position:relative; flex:1; min-height:190px; overflow:hidden; border-radius:4px; background:#1b252e }
       canvas { display:block; position:absolute; width:100%; height:100%; touch-action:none; cursor:crosshair }
+      .flutter { position:absolute; top:50%; right:5px; pointer-events:none; font-size:11px;
+        background:#202e38; padding:0 3px; border-radius:3px }
+      .flutter span:first-child { color:#efa4a2 }
+      .flutter span:last-child { color:#60dfd1 }
       .region, .head { position:absolute; inset-block:0; pointer-events:none }
       .region { background:#60dfd111; border-inline:1px solid #60dfd1; box-shadow:0 0 0 100vw #080b1055 }
       .head { width:2px; background:white; box-shadow:0 0 3px #000 }
@@ -78,6 +82,7 @@ function monitor(node) {
       </div>
       <div class="plot">
         <canvas></canvas><div class="region" hidden></div><div class="head" hidden></div>
+        <div class="flutter" hidden></div>
       </div>
       <footer><span>Run the workflow to load audio.</span><button disabled>Reset loop</button></footer>
     </section>`;
@@ -88,6 +93,7 @@ function monitor(node) {
   const [original, repaired, diff] = sources;
   const canvas = find("canvas"), g = canvas.getContext("2d");
   const status = find("footer span"), clock = find("time");
+  const flutter = find(".flutter");
   const region = find(".region"), head = find(".head");
   const volume = find("input"), mute = find(".mute");
   const widget = node.addDOMWidget("timeline", "defizzle", host, {
@@ -129,7 +135,8 @@ function monitor(node) {
     const rows = [
       ["40 ms repetition", 0, 3, 1],
       ["Periodic gain fluctuation", 1, 4, 0.6],
-      ["Flutter · 6–13 Hz", 2, 5, 7],
+      ["Level flutter · 6–13 Hz", 2, 5, 7],
+      ...(clip.trace[10] ? [["Spectral flutter · decays", 8, 9, 2]] : []),
       ["Repeat evidence", 6, null, 1],
       ["Noise mix", 7, null, 1],
     ];
@@ -142,22 +149,60 @@ function monitor(node) {
       g.fillText(label, 6, y + 13);
       for (const k of [a, b]) {
         if (k === null) continue;
-        g.strokeStyle = k >= 6 ? "#e1be67" : k === a ? "#efa4a2" : "#60dfd1";
+        g.strokeStyle = b === null ? "#e1be67" : k === a ? "#efa4a2" : "#60dfd1";
         g.beginPath();
-        clip.trace[k].forEach((v, j) =>
-          g.lineTo(j * clip.hop * scale, y + step - 3 - (step - 19) * Math.min(1, v / max))
-        );
+        let connected = false;
+        clip.trace[k].forEach((v, j) => {
+          if (a === 8 && !clip.trace[10][j]) {
+            connected = false;
+            return;
+          }
+          const x = j * clip.hop * scale;
+          const level = y + step - 3 - (step - 19) * Math.min(1, v / max);
+          if (!connected) g.moveTo(x, level);
+          else g.lineTo(x, level);
+          if (a === 8 && !clip.trace[10][j + 1]) {
+            g.lineTo(x + Math.max(1, clip.hop * scale), level);
+          }
+          connected = true;
+        });
         g.stroke();
       }
     });
   }
   const observer = new ResizeObserver(plot);
   observer.observe(canvas);
+  function showFlutter(a, b) {
+    const counts = clip.trace[10];
+    flutter.hidden = !counts;
+    if (!counts) return;
+    let n = 0, before = 0, after = 0;
+    // Weight the 40 ms bins by the number of decay observations in each.
+    const first = Math.floor(a / clip.hop);
+    const last = Math.min(counts.length, Math.ceil(b / clip.hop));
+    for (let j = first; j < last; j++) {
+      n += counts[j];
+      before += counts[j] * clip.trace[8][j] ** 2;
+      after += counts[j] * clip.trace[9][j] ** 2;
+    }
+    if (!n) {
+      flutter.textContent = "No decays detected";
+      return;
+    }
+    const value = (sum) => {
+      const span = document.createElement("span");
+      span.textContent = Math.sqrt(sum / n).toFixed(3);
+      return span;
+    };
+    flutter.replaceChildren(value(before), " → ", value(after), " dB · ",
+      (n * 0.005).toFixed(2) + " s");
+  }
   function draw() {
     if (!buffers) return;
     const duration = buffers[0].duration;
     const a = anchor === null ? lo : Math.min(anchor, end);
     const b = anchor === null ? hi : Math.max(anchor, end);
+    showFlutter(a, b);
     region.hidden = a === 0 && b === duration;
     region.style.left = 100 * a / duration + "%";
     region.style.width = 100 * (b - a) / duration + "%";
@@ -200,6 +245,7 @@ function monitor(node) {
     for (const b of root.querySelectorAll("button:not(.mute)")) b.disabled = !enabled;
     head.hidden = !enabled;
     if (!enabled) {
+      flutter.hidden = true;
       region.hidden = true;
       clock.textContent = format(0);
       find(".duration").textContent = find("small").textContent = "";

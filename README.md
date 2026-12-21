@@ -31,6 +31,8 @@ Click the chart to seek or drag to loop a passage. The footer shows the selected
 
 With the player focused, **Space** plays or pauses, **Home** returns to the loop start, and **← / →** skip one second within the loop. Use **O** for Original, **R** for Repaired and **D** for Difference. Difference plays original minus repaired at the gain shown on the button. Press **D** again to return to the previous track.
 
-The upper three plots compare original (pink) and repaired (teal) treble at 4–16 kHz. They show absolute 40 ms correlation, power modulation at 75–1200 Hz harmonics of 25 Hz, and 6–13 Hz level flutter. Flutter includes genuine musical dynamics. A lower score alone does not establish better sound.
+The upper four plots compare original (pink) and repaired (teal) treble at 4–16 kHz. The first three show absolute 40 ms correlation, power modulation at 75–1200 Hz harmonics of 25 Hz, and 6–13 Hz level flutter. Flutter includes genuine musical dynamics. A lower score alone does not establish better sound.
+
+**Spectral flutter** measures how the balance between six treble bands varies at 6–13 Hz during decays. Both traces use decay windows detected in the original. Gaps indicate no qualifying decay. The readout shows original → repaired in dB RMS and the total duration sampled within the loop, rounded to the chart’s 40 ms bins. A rise can flag swishing cymbal tails, though natural changes in timbre also register. Short selections can contain very little usable audio.
 
 The bottom two plots show broadband repeat evidence and average squared noise mixing coefficient from the substitution stage. Both are zero when bypassed. All plots use 40 ms steps.

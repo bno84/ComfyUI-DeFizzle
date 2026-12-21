@@ -51,9 +51,26 @@ class PackTest(unittest.TestCase):
         self.assertEqual(b["waveform"].shape, x.shape)
         self.assertTrue(torch.isfinite(b["waveform"]).all())
         t = torch.tensor(d["traces"])
-        self.assertEqual(tuple(t.shape), (1, 8, 301))
+        self.assertEqual(tuple(t.shape), (1, 11, 301))
         self.assertTrue(torch.isfinite(t).all())
         self.assertLess(t[0, 3].mean(), t[0, 0].mean())
+
+    def test_spectral_flutter(self):
+        import numpy as np
+        from defizzle.spectral import spectral_flutter
+
+        # A decaying chord with opposing 9 Hz modulation in two treble bands.
+        t = np.arange(96000) / 48000
+        env = np.where(t < 0.6, 0.001, np.exp(-8 * (t - 0.6)))
+        low, high = (np.sin(2 * np.pi * f * t) for f in (5000, 12000))
+        x = (env * (low + high))[None, :]
+        y = x + env * (low - high) * 0.6 * np.sin(2 * np.pi * 9 * t)
+        a, b, count = spectral_flutter(x, y)
+        self.assertTrue(np.any(count))
+        self.assertGreater(b[count > 0].mean(), a[count > 0].mean() + 1)
+        self.assertTrue(np.array_equal(count, spectral_flutter(x, x)[2]))
+        self.assertFalse(spectral_flutter(x * 0, y).any())
+        self.assertFalse(spectral_flutter(x[:, :500], y[:, :500]).any())
 
     def test_seed(self):
         fn = pack.DeFizzle().process

@@ -10,6 +10,7 @@ import torch
 
 from .gain import correct, P, S
 from .substitution import substitute
+from .spectral import spectral_flutter
 
 DIAG = "DEFIZZLE_DIAGNOSTICS"
 
@@ -121,7 +122,11 @@ class DeFizzle:
                 .reshape(2, -1, 8)
                 .mean(2)
             )
-            trace = np.vstack([features(x.numpy()), features(y.numpy()), activation])
+            before, after = x.numpy(), y.numpy()
+            trace = np.vstack([
+                features(before), features(after), activation,
+                spectral_flutter(before, after),
+            ])
             traces.append(trace.round(5).tolist())
         return (
             audio,
