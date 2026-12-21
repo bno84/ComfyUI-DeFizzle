@@ -1,0 +1,8 @@
+[
+  {"id": "follows", "title": "Follows", "model": "ACE Music Flash", "listen": "Sustained S sounds in the vocal", "source": "song_00091.flac", "start": 23.5, "seconds": 4},
+  {"id": "certain", "title": "A Little More Certain", "model": "ACE Music Flash", "listen": "S and F sounds in the vocal", "source": "song_00144.flac", "start": 18.3, "seconds": 4},
+  {"id": "djent", "title": "Djent", "model": "ACE Music Flash", "listen": "Side effects: new swishing or wobble in the cymbals", "source": "song_00061.flac", "start": 31, "seconds": 4},
+  {"id": "ace-jazz", "title": "Jazz", "model": "ACE Music Flash", "listen": "Cymbal and treble texture", "source": "ace-1_00002.flac", "start": 89.8, "seconds": 4},
+  {"id": "yue2-jazz", "title": "Jazz", "model": "YuE2", "listen": "Cymbal and treble texture", "source": "yue2_00001.flac", "start": 103, "seconds": 4},
+  {"id": "cymbals", "title": "Cymbals", "model": "YuE2", "listen": "Crash and ride tails", "source": "song_01172.flac", "start": 55.5, "seconds": 4}
+]

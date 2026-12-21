@@ -19,6 +19,9 @@ change between releases, and saved workflows may need their values re-entered.
 Accepts 48 kHz mono or stereo audio only. Resample other rates first. Listen
 for softened attacks and swishing cymbal tails before keeping a repair.
 
+Hear the difference in the [A/B examples](docs/examples/README.md): six
+four-second excerpts from ACE Music Flash and YuE2, before and after.
+
 [Repeating noise and level fluctuations in ACE Music Flash and YuE2](docs/repeating-noise-and-level-fluctuations.md)
 covers the noise experiment, independent measurements and the AAC research
 behind noise substitution.
