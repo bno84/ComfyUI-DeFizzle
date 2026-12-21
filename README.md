@@ -8,6 +8,10 @@ Two ComfyUI nodes for investigating and reducing repeating treble textures in ge
 
 Place this repository under ComfyUI's custom_nodes, install requirements.txt in the ComfyUI environment, restart ComfyUI and refresh the browser. Uses the existing PyTorch installation. No model downloads.
 
+## Example workflow
+
+Open [DeFizzle – Basic Audio](example_workflows/DeFizzle%20-%20Basic%20Audio.json) in ComfyUI. Choose a 48 kHz mono or stereo file in **Load Audio** and run the workflow. The monitor receives the original audio, repaired audio and diagnostics.
+
 ## DeFizzle
 
 Connect 48 kHz mono or stereo AUDIO. Find both nodes under **audio / DeFizzle**. Each control can be set to zero to bypass that stage.
