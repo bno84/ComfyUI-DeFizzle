@@ -11,6 +11,15 @@ Create a personal access token on the Registry publisher page. Add it to this
 repository as an Actions secret named `REGISTRY_ACCESS_TOKEN` (Settings →
 Secrets and variables → Actions).
 
+## Before the next release
+
+- [ ] Modernize DeFizzle Monitor diagnostics. Show repeating share,
+  multi-lag repetition, steady ripple, attack level, pre-attack noise
+  and stereo wobble. Compare the displayed values with the study
+  measurements on the same passages. Check both repair modes, mono
+  and stereo, and original-only playback. Mark unavailable comparisons
+  clearly and verify that the labels and units make sense in ComfyUI.
+
 ## Release
 
 1. Set the new version in `pyproject.toml` (`X.Y.Z`, semantic versioning).
