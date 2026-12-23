@@ -561,20 +561,44 @@ app.registerExtension({
   name: "bno84.DeFizzle.Monitor",
   beforeRegisterNodeDef(type, data) {
     if (data.name === "DeFizzle") {
-      const { onNodeCreated, configure } = type.prototype;
-      // Older positional saves lack mode or keep Restore attacks after the seed controls.
+      const { addWidget, onNodeCreated, configure, onSerialize } = type.prototype;
+      const gain = "periodic_gain_correction";
+      const label = "Periodic gain correction";
+      // Keep the FLOAT socket and numeric prompt, but use a native boolean
+      // widget in both renderers. Vue switches require a boolean value.
+      type.prototype.addWidget = function (kind, name, value, ...args) {
+        if (name !== gain) return addWidget.call(this, kind, name, value, ...args);
+        const widget = addWidget.call(this, "toggle", name, Boolean(value), () => {});
+        widget.serializeValue = () => widget.value ? (widget.mix ?? 1) : 0;
+        return widget;
+      };
       type.prototype.configure = function (info, ...args) {
         const values = info.widgets_values;
-        if (Array.isArray(values)) {
-          const migrated = values.slice();
-          if (typeof migrated[1] === "number") migrated.splice(1, 0, "noise_substitution");
-          if (typeof migrated[4] === "string") {
-            const [restore = false] = migrated.splice(7, 1);
-            migrated.splice(4, 0, restore);
+        // Older layouts start with gain and may omit mode or put Restore attacks last.
+        if (Array.isArray(values) && typeof values[0] === "number") {
+          const [mix, ...rest] = values;
+          if (typeof rest[0] === "number") rest.unshift("noise_substitution");
+          if (typeof rest[3] === "string") {
+            const [restore = false] = rest.splice(6, 1);
+            rest.splice(3, 0, restore);
           }
-          info = { ...info, widgets_values: migrated };
+          rest.splice(4, 0, mix);
+          info = { ...info, widgets_values: rest };
         }
-        return configure.call(this, info, ...args);
+        const result = configure.call(this, info, ...args);
+        const widget = this.widgets.find(w => w.name === gain);
+        const mix = Number(widget.value);
+        widget.mix = mix || 1;
+        widget.value = Boolean(mix);
+        widget.label = mix > 0 && mix < 1 ? label + " (" + Math.round(mix * 100) + "%)" : label;
+        return result;
+      };
+      type.prototype.onSerialize = function (info) {
+        onSerialize?.call(this, info);
+        const index = this.widgets.findIndex(w => w.name === gain);
+        const mix = this.widgets[index].serializeValue();
+        if (info.widgets_values) info.widgets_values[index] = mix;
+        if (info.widgets_values_named) info.widgets_values_named[gain] = mix;
       };
       type.prototype.onNodeCreated = function (...args) {
         const result = onNodeCreated?.apply(this, args);
@@ -582,19 +606,27 @@ app.registerExtension({
         function moveBefore(name, target) {
           const from = widgets.findIndex(w => w.name === name);
           const to = widgets.findIndex(w => w.name === target);
-          if (from > to && to >= 0) widgets.splice(to, 0, widgets.splice(from, 1)[0]);
+          if (from < 0 || to < 0) return;
+          const [widget] = widgets.splice(from, 1);
+          widgets.splice(from < to ? to - 1 : to, 0, widget);
         }
         moveBefore("mode", "noise_substitution");
         moveBefore("restore_attacks", "backend");
+        moveBefore(gain, "backend");
         const mode = widgets.find(w => w.name === "mode");
         if (mode) {
           mode.options.getOptionLabel = value =>
             value === "noise_substitution" ? "Noise substitution" : value === "unrepeat" ? "Unrepeat" : value;
         }
+        const backend = widgets.find(w => w.name === "backend");
+        if (backend) backend.options.getOptionLabel = value => value?.toUpperCase();
         const labels = {
           mode: "Repeat repair mode",
           restore_attacks: "Restore attacks",
-          periodic_gain_correction: "Periodic correction mix",
+          periodic_gain_correction: label,
+          backend: "Backend",
+          seed: "Seed",
+          control_after_generate: "Control after generate",
           noise_substitution: "Repeat repair amount",
           noise_substitution_sensitivity: "Noise substitution sensitivity",
         };

@@ -69,6 +69,8 @@ class PackTest(unittest.TestCase):
 
     def test_repeat_modes(self):
         node = pack.DeFizzle()
+        gain_type, options = node.INPUT_TYPES()["required"]["periodic_gain_correction"]
+        self.assertEqual((gain_type, options["default"]), ("FLOAT", 0.0))
         self.assertEqual(node.INPUT_TYPES()["optional"]["mode"][1]["default"], "noise_substitution")
         args = (self.audio, 0, 1, 0.5, "cpu", 42)
         legacy = node.process(*args)[1]["waveform"]

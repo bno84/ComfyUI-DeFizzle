@@ -56,8 +56,8 @@ class DeFizzle:
                 "periodic_gain_correction": (
                     "FLOAT",
                     {
-                        "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05,
-                        "tooltip": "Blend from dry audio (0) to full estimated periodic gain correction (1).",
+                        "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.05,
+                        "tooltip": "Correct repeating 40 ms level fluctuations before repeat repair. Off by default. A linked float sets the mix from 0 to 1.",
                     },
                 ),
                 "noise_substitution": (

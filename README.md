@@ -58,20 +58,17 @@ monitor receives the original audio, repaired audio and diagnostics.
 
 Find both nodes under **audio / DeFizzle**.
 
-The three strength and sensitivity controls range from 0 to 1.
-
-1. **Periodic correction mix** (default 1) blends dry audio with the estimated correction for repeating 40 ms level fluctuations. At 0.5 the two signals contribute equally. At 1 the full estimate is applied. This stage runs before repeat repair and skips clips shorter than 480 ms.
-2. **Repeat repair mode** selects **noise_substitution** (default) or **unrepeat**.
-3. **Repeat repair amount** (default 1) scales the estimated correlations in Unrepeat. In noise substitution it sets the maximum noise power fraction in a fully targeted time-frequency bin and scales removal of the predicted repeat. At 0 this stage is bypassed. At 0.5 even a fully targeted bin gets at most half noise power in the spectral mix. Both modes skip clips shorter than 140 ms.
-4. **Noise substitution sensitivity** (default 0.5) controls how much weaker matches contribute in noise substitution only. At 0 the strongest matches still trigger repair. At 1 the repair reaches more of the treble. Listen for changes to cymbal tails as sensitivity increases.
+1. **Repeat repair mode** selects **Noise substitution** (default) or **Unrepeat**.
+2. **Repeat repair amount** (default 1) scales the estimated correlations in Unrepeat. In noise substitution it sets the maximum noise power fraction in a fully targeted time-frequency bin and scales removal of the predicted repeat. At 0 this stage is bypassed. At 0.5 even a fully targeted bin gets at most half noise power in the spectral mix. Both modes skip clips shorter than 140 ms.
+3. **Noise substitution sensitivity** (default 0.5) controls how much weaker matches contribute in noise substitution only. At 0 the strongest matches still trigger repair. At 1 the repair reaches more of the treble. Listen for changes to cymbal tails as sensitivity increases.
+4. **Restore attacks** (off by default) blends back short bursts of the original treble where repair softened an attack. It also trims excess treble just before hits. Try it on softened drums or piano. It did not eliminate swishing tails in our listening tests. With both repairs at zero it has no effect.
+5. **Periodic gain correction** (off by default) reduces repeating 40 ms level fluctuations before repeat repair. Try it if you hear a regular pulse. It skips clips shorter than 480 ms. Saved workflows retain their mix, shown as a percentage for partial correction. A linked FLOAT or the API input `periodic_gain_correction` accepts 0 (off) through 1 (full correction).
 
 Substitution uses 40, 80 and 120 ms matches, with protection for attacks and narrow tonal peaks. Seeded noise follows the local spectrum and stereo correlation. The effect fades in from 3.5 to 5.1 kHz and out from 17 to 19 kHz.
 
 Unrepeat compares matches at multiples of 40 ms against nearby offsets to estimate which repeats stand out across the song. It mixes in inverted neighbours, then adjusts local level, stereo balance and correlation. It runs twice, recalibrating after the first pass. It adds no noise and ignores sensitivity and seed. Both modes use the same treble fades. Unrepeat takes longer and can change intentional repeats. Check sustained notes and stereo placement.
 
 Existing API prompts can omit `mode`. The amount input keeps the name `noise_substitution` for both modes. Set it and periodic correction to zero for an exact bypass.
-
-**Restore attacks** (off by default) blends back short bursts of the original treble where repair softened an attack. It also trims excess treble just before hits. Try it on softened drums or piano. It did not eliminate swishing tails in our listening tests. With both repairs at zero it has no effect.
 
 **Backend** selects the device for all stages. GPU is the default and uses CUDA or ROCm. Select CPU on systems without either backend. Change the seed for a different noise realization. The repaired output scales down if necessary to avoid clipping.
 

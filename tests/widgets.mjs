@@ -8,37 +8,67 @@ const source = readFileSync(new URL("../web/monitor.js", import.meta.url), "utf8
 vm.runInNewContext(source.replace(/^import .*$/gm, ""), {
   app: { registerExtension(ext) { extension = ext; } },
 });
+const gain = "periodic_gain_correction";
 class Processor {
   constructor() {
-    this.widgets = ["periodic_gain_correction", "noise_substitution",
-      "noise_substitution_sensitivity", "backend", "seed", "control_after_generate",
-      "mode", "restore_attacks"].map(name => ({ name, options: {} }));
+    this.widgets = [];
+    for (const name of [gain, "noise_substitution", "noise_substitution_sensitivity",
+      "backend", "seed", "control_after_generate", "mode", "restore_attacks"]) {
+      this.addWidget("number", name, 0);
+    }
     this.onNodeCreated();
   }
-  configure({widgets_values}) {
-    widgets_values.forEach((value, i) => { this.widgets[i].value = value; });
+  addWidget(type, name, value) {
+    const widget = {type, name, value, options: {}};
+    this.widgets.push(widget);
+    return widget;
+  }
+  configure({widgets_values, widgets_values_named}) {
+    this.widgets.forEach((w, i) => { w.value = widgets_values_named?.[w.name] ?? widgets_values[i]; });
+  }
+  serialize() {
+    const info = {
+      widgets_values: this.widgets.map(w => w.value),
+      widgets_values_named: Object.fromEntries(this.widgets.map(w => [w.name, w.value])),
+    };
+    this.onSerialize(info);
+    return info;
   }
 }
 extension.beforeRegisterNodeDef(Processor, {name: "DeFizzle"});
-for (const tail of [[], [true], [false]]) {
-  const legacy = [0.25, 0.8, 0.35, "cpu", 77, "increment", ...tail];
-  for (const mode of [undefined, "noise_substitution", "unrepeat"]) {
-    const node = new Processor();
-    const values = legacy.slice();
-    if (mode) values.splice(1, 0, mode);
-    node.configure({widgets_values: Object.freeze(values)});
-    assert.equal(node.widgets[1].name, "mode");
-    assert.equal(node.widgets[1].value, mode ?? "noise_substitution");
-    const label = node.widgets[1].options.getOptionLabel;
-    assert.equal(label("noise_substitution"), "Noise substitution");
-    assert.equal(label("unrepeat"), "Unrepeat");
-    assert.equal(node.widgets[4].name, "restore_attacks");
-    assert.equal(node.widgets[4].label, "Restore attacks");
-    const expected = [0.25, mode ?? "noise_substitution", 0.8, 0.35,
-      tail[0] ?? false, "cpu", 77, "increment"];
-    assert.deepEqual(node.widgets.map(w => w.value), expected);
-    const reloaded = new Processor();
-    reloaded.configure({widgets_values: Object.freeze(expected)});
-    assert.deepEqual(reloaded.widgets.map(w => w.value), expected);
+const fresh = new Processor();
+const [mode, , , restore, correction] = fresh.widgets;
+assert.equal(mode.name, "mode");
+assert.equal(mode.options.getOptionLabel("noise_substitution"), "Noise substitution");
+assert.equal(mode.options.getOptionLabel("unrepeat"), "Unrepeat");
+assert.equal(restore.label, "Restore attacks");
+assert.equal(correction.type, "toggle");
+assert.equal(correction.value, false);
+assert.equal(correction.serializeValue(), 0);
+correction.value = true;
+assert.equal(correction.serializeValue(), 1);
+
+for (const mix of [0, 0.25, 1]) {
+  for (const tail of [[], [true], [false]]) {
+    for (const mode of [undefined, "noise_substitution", "unrepeat"]) {
+      const expected = [mode ?? "noise_substitution", 0.8, 0.35,
+        tail[0] ?? false, mix, "cpu", 77, "increment"];
+      const old = [mix, 0.8, 0.35, "cpu", 77, "increment", ...tail];
+      if (mode) old.splice(1, 0, mode);
+      const previous = [mix, ...expected.slice(0, 4), ...expected.slice(5)];
+      for (const values of [old, previous, expected]) {
+        const node = new Processor();
+        node.configure({widgets_values: Object.freeze(values)});
+        const widget = node.widgets[4];
+        assert.equal(widget.value, Boolean(mix));
+        assert.equal(widget.serializeValue(), mix);
+        const info = node.serialize();
+        assert.deepEqual(info.widgets_values, expected);
+        assert.equal(info.widgets_values_named[gain], mix);
+        const copy = new Processor();
+        copy.configure({...info, widgets_values: []});
+        assert.deepEqual(copy.serialize().widgets_values, expected);
+      }
+    }
   }
 }
