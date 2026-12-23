@@ -12,7 +12,7 @@ class Processor {
   constructor() {
     this.widgets = ["periodic_gain_correction", "noise_substitution",
       "noise_substitution_sensitivity", "backend", "seed", "control_after_generate",
-      "mode", "restore_attacks"].map(name => ({ name }));
+      "mode", "restore_attacks"].map(name => ({ name, options: {} }));
     this.onNodeCreated();
   }
   configure({widgets_values}) {
@@ -29,7 +29,16 @@ for (const tail of [[], [true], [false]]) {
     node.configure({widgets_values: Object.freeze(values)});
     assert.equal(node.widgets[1].name, "mode");
     assert.equal(node.widgets[1].value, mode ?? "noise_substitution");
-    assert.deepEqual(node.widgets.filter(w => w.name !== "mode").map(w => w.value),
-      [...legacy.slice(0, 6), tail[0]]);
+    const label = node.widgets[1].options.getOptionLabel;
+    assert.equal(label("noise_substitution"), "Noise substitution");
+    assert.equal(label("unrepeat"), "Unrepeat");
+    assert.equal(node.widgets[4].name, "restore_attacks");
+    assert.equal(node.widgets[4].label, "Restore attacks");
+    const expected = [0.25, mode ?? "noise_substitution", 0.8, 0.35,
+      tail[0] ?? false, "cpu", 77, "increment"];
+    assert.deepEqual(node.widgets.map(w => w.value), expected);
+    const reloaded = new Processor();
+    reloaded.configure({widgets_values: Object.freeze(expected)});
+    assert.deepEqual(reloaded.widgets.map(w => w.value), expected);
   }
 }

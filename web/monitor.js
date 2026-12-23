@@ -562,31 +562,43 @@ app.registerExtension({
   beforeRegisterNodeDef(type, data) {
     if (data.name === "DeFizzle") {
       const { onNodeCreated, configure } = type.prototype;
-      // LiteGraph restores widgets by position. Insert the default before it
-      // assigns old numeric amounts, preserving seed controls and restore_attacks.
+      // Older positional saves lack mode or keep Restore attacks after the seed controls.
       type.prototype.configure = function (info, ...args) {
         const values = info.widgets_values;
-        if (Array.isArray(values) && typeof values[1] === "number") {
+        if (Array.isArray(values)) {
           const migrated = values.slice();
-          migrated.splice(1, 0, "noise_substitution");
+          if (typeof migrated[1] === "number") migrated.splice(1, 0, "noise_substitution");
+          if (typeof migrated[4] === "string") {
+            const [restore = false] = migrated.splice(7, 1);
+            migrated.splice(4, 0, restore);
+          }
           info = { ...info, widgets_values: migrated };
         }
         return configure.call(this, info, ...args);
       };
       type.prototype.onNodeCreated = function (...args) {
         const result = onNodeCreated?.apply(this, args);
-        // Mode is optional for API prompts predating this selector.
         const widgets = this.widgets ?? [];
-        const mode = widgets.findIndex(w => w.name === "mode");
-        const amount = widgets.findIndex(w => w.name === "noise_substitution");
-        if (mode > amount && amount >= 0) widgets.splice(amount, 0, widgets.splice(mode, 1)[0]);
+        function moveBefore(name, target) {
+          const from = widgets.findIndex(w => w.name === name);
+          const to = widgets.findIndex(w => w.name === target);
+          if (from > to && to >= 0) widgets.splice(to, 0, widgets.splice(from, 1)[0]);
+        }
+        moveBefore("mode", "noise_substitution");
+        moveBefore("restore_attacks", "backend");
+        const mode = widgets.find(w => w.name === "mode");
+        if (mode) {
+          mode.options.getOptionLabel = value =>
+            value === "noise_substitution" ? "Noise substitution" : value === "unrepeat" ? "Unrepeat" : value;
+        }
         const labels = {
           mode: "Repeat repair mode",
+          restore_attacks: "Restore attacks",
           periodic_gain_correction: "Periodic correction mix",
           noise_substitution: "Repeat repair amount",
           noise_substitution_sensitivity: "Noise substitution sensitivity",
         };
-        for (const widget of this.widgets ?? []) {
+        for (const widget of widgets) {
           if (labels[widget.name]) widget.label = labels[widget.name];
         }
         return result;
