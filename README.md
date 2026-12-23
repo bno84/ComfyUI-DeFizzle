@@ -6,8 +6,8 @@ This is not a changelog. Replace outdated text instead of appending to it.
 # DeFizzle for ComfyUI
 
 Reduce the repeating, "quantized" fizz that ACE Music Flash and YuE2 leave on
-S and F sounds and cymbals. DeFizzle replaces treble grain that repeats every
-40 ms with fresh noise shaped like the original, and evens out the matching
+S and F sounds and cymbals. DeFizzle reduces repeats every 40 ms with shaped noise or
+by decorrelating neighbouring frames. It also evens out the matching
 40 ms level fluctuations. DeFizzle Monitor lets you audition the result and
 see what changed.
 
@@ -60,11 +60,16 @@ Find both nodes under **audio / DeFizzle**.
 
 The three strength and sensitivity controls range from 0 to 1.
 
-1. **Periodic correction mix** (default 1) blends dry audio with the estimated correction for repeating 40 ms level fluctuations. At 0.5 the two signals contribute equally. At 1 the full estimate is applied. This stage runs before substitution and skips clips shorter than 480 ms.
-2. **Noise substitution amount** (default 1) sets the maximum noise power fraction in a fully targeted time-frequency bin and scales removal of the predicted repeat. At 0 this stage is bypassed. At 0.5 even a fully targeted bin gets at most half noise power in the spectral mix. Substitution skips clips shorter than 140 ms.
-3. **Noise substitution sensitivity** (default 0.5) controls how much weaker matches contribute. At 0 the strongest matches still trigger repair. At 1 the repair reaches more of the treble. Listen for changes to cymbal tails as sensitivity increases.
+1. **Periodic correction mix** (default 1) blends dry audio with the estimated correction for repeating 40 ms level fluctuations. At 0.5 the two signals contribute equally. At 1 the full estimate is applied. This stage runs before repeat repair and skips clips shorter than 480 ms.
+2. **Repeat repair mode** selects **noise_substitution** (default) or **unrepeat**.
+3. **Repeat repair amount** (default 1) scales the estimated correlations in Unrepeat. In noise substitution it sets the maximum noise power fraction in a fully targeted time-frequency bin and scales removal of the predicted repeat. At 0 this stage is bypassed. At 0.5 even a fully targeted bin gets at most half noise power in the spectral mix. Both modes skip clips shorter than 140 ms.
+4. **Noise substitution sensitivity** (default 0.5) controls how much weaker matches contribute in noise substitution only. At 0 the strongest matches still trigger repair. At 1 the repair reaches more of the treble. Listen for changes to cymbal tails as sensitivity increases.
 
 Substitution uses 40, 80 and 120 ms matches, with protection for attacks and narrow tonal peaks. Seeded noise follows the local spectrum and stereo correlation. The effect fades in from 3.5 to 5.1 kHz and out from 17 to 19 kHz.
+
+Unrepeat compares matches at multiples of 40 ms against nearby offsets to estimate which repeats stand out across the song. It mixes in inverted neighbours, then adjusts local level, stereo balance and correlation. It runs twice, recalibrating after the first pass. It adds no noise and ignores sensitivity and seed. Both modes use the same treble fades. Unrepeat takes longer and can change intentional repeats. Check sustained notes and stereo placement.
+
+Existing API prompts can omit `mode`. The amount input keeps the name `noise_substitution` for both modes. Set it and periodic correction to zero for an exact bypass.
 
 **Restore attacks** (off by default) blends back short bursts of the original treble where repair softened an attack. It also trims excess treble just before hits. Try it on softened drums or piano. It did not eliminate swishing tails in our listening tests. With both repairs at zero it has no effect.
 
@@ -86,6 +91,6 @@ With the player focused, **Space** plays or pauses, **Home** returns to the loop
 
 - **Repair targets** show 40 ms repetition and periodic gain fluctuation in the 4–16 kHz band. Lower values generally indicate less repetition or modulation. The gain measurement covers harmonics of 25 Hz from 75 to 1200 Hz.
 - **Potential side effects** show 6–13 Hz flutter in treble level and spectral balance. Stronger repair can reduce repetition while making a cymbal tail less steady. Listen where flutter increases. Musical dynamics and changes in timbre also register.
-- **Repair activity** shows broadband repeat evidence and the average squared noise mixing coefficient. These stay on their original scales in both views and read zero when substitution is bypassed.
+- **Repair activity** shows broadband repeat evidence and the average squared noise mixing coefficient. In Unrepeat, **Active bands** shows the fraction of 400 Hz bands from 4 to 18 kHz mixed with neighbours on the first pass. Noise mix stays zero. Both traces keep their original scales in both views and read zero when repeat repair is bypassed.
 
 **Spectral flutter** measures the balance between six treble bands during decays detected in the original. Gaps indicate no qualifying decay. The loop readout shows the change in RMS flutter in dB, or original → repaired in **Both traces**, alongside the duration sampled. Short selections can contain very little usable audio.

@@ -504,6 +504,7 @@ function monitor(node) {
     ready(false);
     plot();
     clip = clips[select.selectedIndex];
+    groups[2][2][0][0] = clip.unrepeat ? "Active bands" : "Repeat evidence";
     status.textContent = "Loading…";
     try {
       if (!ctx) {
@@ -560,12 +561,29 @@ app.registerExtension({
   name: "bno84.DeFizzle.Monitor",
   beforeRegisterNodeDef(type, data) {
     if (data.name === "DeFizzle") {
-      const { onNodeCreated } = type.prototype;
+      const { onNodeCreated, configure } = type.prototype;
+      // LiteGraph restores widgets by position. Insert the default before it
+      // assigns old numeric amounts, preserving seed controls and restore_attacks.
+      type.prototype.configure = function (info, ...args) {
+        const values = info.widgets_values;
+        if (Array.isArray(values) && typeof values[1] === "number") {
+          const migrated = values.slice();
+          migrated.splice(1, 0, "noise_substitution");
+          info = { ...info, widgets_values: migrated };
+        }
+        return configure.call(this, info, ...args);
+      };
       type.prototype.onNodeCreated = function (...args) {
         const result = onNodeCreated?.apply(this, args);
+        // Mode is optional for API prompts predating this selector.
+        const widgets = this.widgets ?? [];
+        const mode = widgets.findIndex(w => w.name === "mode");
+        const amount = widgets.findIndex(w => w.name === "noise_substitution");
+        if (mode > amount && amount >= 0) widgets.splice(amount, 0, widgets.splice(mode, 1)[0]);
         const labels = {
+          mode: "Repeat repair mode",
           periodic_gain_correction: "Periodic correction mix",
-          noise_substitution: "Noise substitution amount",
+          noise_substitution: "Repeat repair amount",
           noise_substitution_sensitivity: "Noise substitution sensitivity",
         };
         for (const widget of this.widgets ?? []) {

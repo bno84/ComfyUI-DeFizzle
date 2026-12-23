@@ -9,6 +9,7 @@ from scipy import signal, ndimage
 import torch
 
 from .attack import restore
+from .unrepeat import unrepeat
 from .gain import correct, P, S
 from .substitution import substitute
 from .spectral import spectral_flutter
@@ -63,14 +64,14 @@ class DeFizzle:
                     "FLOAT",
                     {
                         "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05,
-                        "tooltip": "Maximum noise power fraction in a fully targeted bin. 0 bypasses substitution.",
+                        "tooltip": "Maximum noise power fraction or Unrepeat correlation strength. 0 skips repeat repair.",
                     },
                 ),
                 "noise_substitution_sensitivity": (
                     "FLOAT",
                     {
                         "default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05,
-                        "tooltip": "0 favors strong repeats. Higher values include weaker matches. Monitor cymbal tails for flutter.",
+                        "tooltip": "Noise substitution only. 0 favors strong repeats. Higher values include weaker matches. Monitor cymbal tails for flutter.",
                     },
                 ),
                 "backend": (
@@ -87,10 +88,18 @@ class DeFizzle:
                         "min": 0,
                         "max": 2**32 - 1,
                         "control_after_generate": "fixed",
+                        "tooltip": "Noise substitution only.",
                     },
                 ),
             },
             "optional": {
+                "mode": (
+                    ["noise_substitution", "unrepeat"],
+                    {
+                        "default": "noise_substitution",
+                        "tooltip": "Replace repeats with shaped noise or decorrelate them without adding noise.",
+                    },
+                ),
                 "restore_attacks": (
                     "BOOLEAN",
                     {
@@ -105,7 +114,10 @@ class DeFizzle:
     def process(
         self, audio, periodic_gain_correction, noise_substitution,
         noise_substitution_sensitivity, backend, seed, restore_attacks=False,
+        mode="noise_substitution",
     ):
+        if mode not in ("noise_substitution", "unrepeat"):
+            raise ValueError("Unknown DeFizzle mode")
         wave = audio["waveform"]
         if (
             audio["sample_rate"] != S
@@ -126,9 +138,13 @@ class DeFizzle:
         for i, item in enumerate(wave):
             x = item.cpu().float()
             e = correct(x.to(device), periodic_gain_correction).cpu()
-            y, gate = substitute(
-                e, noise_substitution, noise_substitution_sensitivity, seed + i, device
-            )
+            if mode == "unrepeat":
+                gate = torch.zeros(2, (e.shape[-1] + 239) // 240)
+                y = unrepeat(e, device, noise_substitution, activity=gate[0])
+            else:
+                y, gate = substitute(
+                    e, noise_substitution, noise_substitution_sensitivity, seed + i, device
+                )
             if noise_substitution or periodic_gain_correction:
                 if restore_attacks:
                     y = restore(x, y, device)
@@ -148,7 +164,7 @@ class DeFizzle:
         return (
             audio,
             {**audio, "waveform": torch.stack(repaired)},
-            {"hop": P, "samples": wave.shape[-1], "traces": traces},
+            {"hop": P, "samples": wave.shape[-1], "traces": traces, "mode": mode},
         )
 
 
@@ -219,6 +235,7 @@ class DeFizzleMonitor:
                     "hop": (diagnostics["hop"] if compare else P) / S,
                     "trace": trace,
                     "original_only": not compare,
+                    "unrepeat": compare and diagnostics.get("mode") == "unrepeat",
                     "diff": min(
                         4.0, 0.95 / max(1e-6, float((pair[0] - pair[1]).abs().max()))
                     ) if compare else None,

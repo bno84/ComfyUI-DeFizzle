@@ -67,6 +67,46 @@ class PackTest(unittest.TestCase):
                     self.assertEqual(len(clip["trace"][10]), 6)
         self.assertTrue(torch.equal(before, audio["waveform"]))
 
+    def test_repeat_modes(self):
+        node = pack.DeFizzle()
+        self.assertEqual(node.INPUT_TYPES()["optional"]["mode"][1]["default"], "noise_substitution")
+        args = (self.audio, 0, 1, 0.5, "cpu", 42)
+        legacy = node.process(*args)[1]["waveform"]
+        explicit = node.process(*args, mode="noise_substitution")[1]["waveform"]
+        self.assertTrue(torch.equal(legacy, explicit))
+        with patch("defizzle.nodes.restore", wraps=pack.nodes.restore) as restore:
+            _, dry, _ = node.process(self.audio, 0, 0, 0, "gpu", 42, True, mode="unrepeat")
+            self.assertTrue(torch.equal(dry["waveform"], self.audio["waveform"]))
+            restore.assert_not_called()
+            node.process(*args, restore_attacks=True, mode="unrepeat")
+            self.assertEqual(restore.call_count, 2)
+
+    def test_unrepeat_stereo(self):
+        rng = torch.Generator().manual_seed(7)
+        x = torch.randn(2, 48013, generator=rng) * 0.03
+        x[:, 1920:] += x[:, :-1920].clone() * 0.7
+        audio = {"waveform": x[None], "sample_rate": 48000}
+        process = pack.DeFizzle().process
+        a, b, d = process(audio, 0, 1, 0, "cpu", 0, mode="unrepeat")
+        other = process(audio, 0, 1, 1, "cpu", 81, mode="unrepeat")[1]
+        y = b["waveform"][0]
+        self.assertTrue(torch.equal(y, other["waveform"][0]))
+        self.assertTrue(torch.isfinite(y).all())
+        self.assertLess(pack.nodes.features(y.numpy())[0].mean(),
+                        pack.nodes.features(x.numpy())[0].mean())
+        self.assertGreater(max(d["traces"][0][6]), 0)
+        self.assertEqual(max(d["traces"][0][7]), 0)
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(
+            sys.modules, folder_paths=types.SimpleNamespace(get_temp_directory=lambda: tmp)
+        ):
+            clip = pack.DeFizzleMonitor().monitor(a, b, d)["ui"]["defizzle"][0]
+            self.assertTrue(clip["unrepeat"])
+        from defizzle.unrepeat import unrepeat
+        torch.testing.assert_close(unrepeat(x.flip(0)), y.flip(0), atol=2e-6, rtol=0)
+        for n in (17, 6720, 9600, 48001):
+            silence = torch.zeros(1, n)
+            self.assertTrue(torch.equal(unrepeat(silence), silence))
+
     def test_restore_option(self):
         node = pack.DeFizzle()
         option = node.INPUT_TYPES()["optional"]["restore_attacks"]
