@@ -189,6 +189,41 @@ class PackTest(unittest.TestCase):
             silence = torch.zeros(1, n)
             self.assertTrue(torch.equal(unrepeat(silence), silence))
 
+    def test_unrepeat_image_and_second_pass(self):
+        from defizzle import unrepeat as repair
+
+        x = torch.randn(2, 7 * 48000 + 13, generator=torch.Generator().manual_seed(7)) * 0.03
+        x[1] = 0.6 * x[0] + 0.5 * x[1]
+        x[:, 1920:] += x[:, :-1920].clone() * 0.75
+        with patch.object(repair, "calibrate", wraps=repair.calibrate) as calibrate:
+            y = repair.unrepeat(x)
+        self.assertEqual(calibrate.call_count, 2)
+        residual = calibrate.call_args_list[1].args[0]
+        self.assertFalse(torch.equal(x, residual))
+        self.assertFalse(torch.equal(y, residual))
+
+        def stereo(audio):
+            z = torch.fft.rfft(audio)[:, 7 * 5200:7 * 16500]
+            level = z.norm(dim=1)
+            correlation = (z[0] * z[1].conj()).real.sum() / level.prod()
+            return 20 * torch.log10(level), correlation
+
+        before, corr = stereo(x)
+        after, repaired_corr = stereo(y)
+        torch.testing.assert_close(after, before, atol=0.1, rtol=0)
+        torch.testing.assert_close(repaired_corr, corr, atol=0.002, rtol=0)
+
+    def test_unrepeat_block_context(self):
+        from defizzle import unrepeat as repair
+
+        x = torch.randn(2, 7 * 48000 + 13, generator=torch.Generator().manual_seed(7)) * 0.03
+        x[:, 1920:] += x[:, :-1920].clone() * 0.75
+        # Freeze the global estimate to isolate the effect of the moving seam.
+        with patch.object(repair, "calibrate", return_value=repair.calibrate(x, "cpu")):
+            reference = repair.unrepeat(x)
+            with patch.object(repair, "STEP", 4 * 48000):
+                torch.testing.assert_close(repair.unrepeat(x), reference, atol=2e-6, rtol=0)
+
     def test_restore_option(self):
         node = pack.DeFizzle()
         option = node.INPUT_TYPES()["optional"]["restore_attacks"]

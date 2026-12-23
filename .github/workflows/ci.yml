@@ -51,6 +51,7 @@ jobs:
         with:
           node-version: "22"
       - run: node --input-type=module --check < web/monitor.js
+      - run: node tests/widgets.mjs
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install numpy scipy
       - run: OMP_NUM_THREADS=4 python -m unittest discover -s tests -v

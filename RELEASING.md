@@ -11,7 +11,7 @@ Create a personal access token on the Registry publisher page. Add it to this
 repository as an Actions secret named `REGISTRY_ACCESS_TOKEN` (Settings →
 Secrets and variables → Actions).
 
-## Before the next release
+## Monitor checks for 0.2.0
 
 - [x] Modernize DeFizzle Monitor diagnostics. Show repeating share,
   multi-lag repetition, steady ripple, attack level, pre-attack noise
@@ -44,6 +44,6 @@ Secrets and variables → Actions).
 - `comfy node validate`: Registry metadata and comfy-cli's security scan.
   The scan's rules (`exec`, `eval`, one-line multi-statements) fail here,
   although comfy-cli itself only warns for now.
-- CPU tests and JavaScript syntax checks.
+- CPU tests, JavaScript syntax checks and widget migration tests.
 
 Before release, verify GPU processing and playback, seeking and looping in ComfyUI.
