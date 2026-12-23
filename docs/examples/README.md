@@ -1,6 +1,6 @@
 # DeFizzle A/B examples
 
-Four-second excerpts, before and after DeFizzle with its default settings on
+Four-second excerpts, before and after DeFizzle with the v0.1.0 defaults on
 the GPU backend. Each song was repaired whole, then cut, so the clips sound as
 they would in a workflow. Both files of a pair share the same level.
 

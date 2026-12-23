@@ -48,6 +48,16 @@ assert.equal(correction.serializeValue(), 0);
 correction.value = true;
 assert.equal(correction.serializeValue(), 1);
 
+const template = JSON.parse(readFileSync(
+  new URL("../example_workflows/DeFizzle - Basic Audio.json", import.meta.url), "utf8"
+)).nodes.find(n => n.type === "DeFizzle");
+for (const named of [undefined, template.widgets_values_named]) {
+  const node = new Processor();
+  node.configure({...template, widgets_values_named: named});
+  assert.deepEqual(node.serialize().widgets_values,
+    ["noise_substitution", 1, 0.5, true, 0, "gpu", 42, "fixed"]);
+}
+
 for (const mix of [0, 0.25, 1]) {
   for (const tail of [[], [true], [false]]) {
     for (const mode of [undefined, "noise_substitution", "unrepeat"]) {

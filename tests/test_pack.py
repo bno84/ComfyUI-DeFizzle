@@ -193,7 +193,7 @@ class PackTest(unittest.TestCase):
         node = pack.DeFizzle()
         option = node.INPUT_TYPES()["optional"]["restore_attacks"]
         self.assertEqual(option[0], "BOOLEAN")
-        self.assertFalse(option[1]["default"])
+        self.assertTrue(option[1]["default"])
         args = (self.audio, 0, 1, 0.5, "cpu", 42)
         legacy = node.process(*args)[1]["waveform"]
         off = node.process(*args, restore_attacks=False)[1]["waveform"]

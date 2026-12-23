@@ -38,7 +38,8 @@ def load_pack(path):
 def defaults(node, **overrides):
     values = {
         name: spec[1]["default"]
-        for name, spec in node.INPUT_TYPES()["required"].items()
+        for group in node.INPUT_TYPES().values()
+        for name, spec in group.items()
         if name != "audio"
     }
     return {**values, **overrides}

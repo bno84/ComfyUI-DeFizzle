@@ -104,13 +104,14 @@ class DeFizzle:
                 "restore_attacks": (
                     "BOOLEAN",
                     {
-                        "default": False,
-                        "tooltip": "Bring back softened treble attacks and trim excess noise just before them.",
+                        "default": True,
+                        "tooltip": "Mainly for Noise substitution. Bring back softened treble attacks and trim excess noise just before them.",
                     },
                 ),
             },
         }
 
+    # Old API prompts omit restore_attacks. New nodes send the widget value explicitly.
     @torch.inference_mode()
     def process(
         self, audio, periodic_gain_correction, noise_substitution,
