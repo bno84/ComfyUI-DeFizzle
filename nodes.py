@@ -8,6 +8,7 @@ from scipy.io import wavfile
 from scipy import signal, ndimage
 import torch
 
+from .attack import restore
 from .gain import correct, P, S
 from .substitution import substitute
 from .spectral import spectral_flutter
@@ -76,7 +77,7 @@ class DeFizzle:
                     ["gpu", "cpu"],
                     {
                         "default": "gpu",
-                        "tooltip": "Device for periodic gain correction and noise substitution. GPU needs CUDA or ROCm.",
+                        "tooltip": "Device for all repair stages. GPU needs CUDA or ROCm.",
                     },
                 ),
                 "seed": (
@@ -88,13 +89,22 @@ class DeFizzle:
                         "control_after_generate": "fixed",
                     },
                 ),
-            }
+            },
+            "optional": {
+                "restore_attacks": (
+                    "BOOLEAN",
+                    {
+                        "default": False,
+                        "tooltip": "Bring back softened treble attacks and trim excess noise just before them.",
+                    },
+                ),
+            },
         }
 
     @torch.inference_mode()
     def process(
         self, audio, periodic_gain_correction, noise_substitution,
-        noise_substitution_sensitivity, backend, seed,
+        noise_substitution_sensitivity, backend, seed, restore_attacks=False,
     ):
         wave = audio["waveform"]
         if (
@@ -120,6 +130,8 @@ class DeFizzle:
                 e, noise_substitution, noise_substitution_sensitivity, seed + i, device
             )
             if noise_substitution or periodic_gain_correction:
+                if restore_attacks:
+                    y = restore(x, y, device)
                 y = y / y.abs().amax().clamp_min(1)
             repaired.append(y.to(item))
             activation = (

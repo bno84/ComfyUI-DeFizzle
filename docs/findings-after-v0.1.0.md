@@ -23,6 +23,20 @@ In a second blind comparison on the drums and piano, **the swish remained
 with attack restoration enabled**. The listener heard a marginal difference
 on piano and no discernible difference on drums.
 
+## What contributed to noise substitution?
+
+We isolated the two operations on four-second excerpts of both vocals,
+drums and piano. The listener described subtraction alone as close to
+untreated on all four. Fresh noise alone sounded close to the full repair.
+The listener heard swish on piano and wobble in the breath on *Certain*
+with both versions.
+
+Using one frame instead of three to shape fresh noise reduced measured
+excess treble before onsets on all four clips across 16 seeds. In a blind
+retest with subtraction enabled, the listener preferred the existing
+three-frame averaging on all four. Only *Follows* had a substantial
+difference. Randomization placed the existing version on B every time.
+
 ## Tests against original recordings
 
 We used one 24-second passage from each of eight recordings. Each went

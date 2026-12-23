@@ -67,6 +67,40 @@ class PackTest(unittest.TestCase):
                     self.assertEqual(len(clip["trace"][10]), 6)
         self.assertTrue(torch.equal(before, audio["waveform"]))
 
+    def test_restore_option(self):
+        node = pack.DeFizzle()
+        option = node.INPUT_TYPES()["optional"]["restore_attacks"]
+        self.assertEqual(option[0], "BOOLEAN")
+        self.assertFalse(option[1]["default"])
+        args = (self.audio, 0, 1, 0.5, "cpu", 42)
+        legacy = node.process(*args)[1]["waveform"]
+        off = node.process(*args, restore_attacks=False)[1]["waveform"]
+        self.assertTrue(torch.equal(legacy, off))
+        with patch("defizzle.nodes.restore", wraps=pack.nodes.restore) as restore:
+            bypass = node.process(self.audio, 0, 0, 0.5, "gpu", 42, restore_attacks=True)
+            self.assertTrue(torch.equal(bypass[1]["waveform"], self.audio["waveform"]))
+            restore.assert_not_called()
+            node.process(*args, restore_attacks=True)
+            self.assertEqual(restore.call_count, len(legacy))
+
+    def test_restore_boundaries(self):
+        from defizzle import attack
+
+        rng = torch.Generator().manual_seed(7)
+        x = torch.randn(2, 96013, generator=rng) * 0.003
+        for start in range(6000, 95000, 6000):
+            x[:, start:start+3000] += (
+                torch.randn(2, 3000, generator=rng) * torch.exp(-torch.arange(3000) / 600)
+            )
+        wet = x * 0.2
+        y = attack.restore(x, wet)
+        self.assertLess((y - x).square().sum(), (wet - x).square().sum() * 0.7)
+        with patch.object(attack, "BLOCK", 24000):
+            torch.testing.assert_close(attack.restore(x, wet), y, rtol=0, atol=2e-6)
+        torch.testing.assert_close(attack.restore(x, x), x)
+        for silence in (torch.zeros(1, 17), torch.zeros(2, 96000)):
+            self.assertTrue(torch.equal(attack.restore(silence, silence), silence))
+
     def test_long_stereo(self):
         x = torch.randn(1, 2, 1920).repeat(1, 1, 301) * 0.03
         a, b, d = pack.DeFizzle().process(
