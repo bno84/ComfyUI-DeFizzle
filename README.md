@@ -22,6 +22,7 @@ for softened attacks and swishing cymbal tails before keeping a repair.
 [Repeating noise and level fluctuations in ACE Music Flash and YuE2](docs/repeating-noise-and-level-fluctuations.md)
 covers the noise experiment, independent measurements and the AAC research
 behind noise substitution.
+See also [listening and measurement results since v0.1.0](docs/findings-after-v0.1.0.md).
 
 ## A/B example
 
