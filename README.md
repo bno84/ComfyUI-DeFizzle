@@ -82,21 +82,23 @@ Click the chart to seek or drag to loop a passage. The footer shows the selected
 
 With the player focused, **Space** plays or pauses, **Home** returns to the loop start, and **← / →** skip one second within the loop. Use **O** for Original, **R** for Repaired and **D** for Difference. Difference plays original minus repaired at the gain shown on the button. Press **D** again to return to the previous track.
 
-### Full clip measurements
+### Analysis graphs
 
-Enable **Measure clip** and run the workflow for a collapsible summary above the timeline. It is off by default because analysing both tracks on CPU can add several seconds per minute of stereo audio. Collapse the panel to make room for the charts. Turn the switch off to skip the calculation on the next run.
+Turn on **Measure clip** and run the workflow. **Analysis** shows six measurements on the playback timeline. Switch to **Diagnostics** for the earlier charts and repair activity. Switching keeps the loop and playhead. Measurement is optional and off by default. It uses the repair device for the spectral calculations and CPU for attack detection. Original-only audio uses CPU. The first GPU run at a new clip length can take longer while FFT plans initialize.
 
-The summary covers the entire clip, independent of the selected playback loop. Paired values show original → repaired. Attack measurements compare the repair with onsets in the original. A dash means the measurement is unavailable.
+- Hover for the local reading at each 40 ms interval. Change shows repaired minus original, in percentage points (pp) or dB. Both traces shows the original and repaired values. Attack markers always show changes at the original onsets.
+- Drag to loop. **Loop mean** averages the available plotted values in the selection. Gaps are excluded. For attacks, only bins with an onset count. These local means need not equal the full-clip scores.
+- Expand **Full clip** for the study scores, independent of the loop. Paired values show original → repaired. A dash means unavailable. Mono audio has no stereo measurement, and original-only audio has no attack comparisons.
 
 - **Repeating share** estimates how much audible treble repeats. It needs at least 140 ms of audio and detectable treble.
 - **Multi-lag repetition** compares correlation at 40, 80 and 120 ms with nearby lags. Zero is the target. Negative values can indicate overcorrection.
-- **Steady ripple** measures persistent 40 ms level patterns. It needs at least 1.2 seconds. Values near zero can fluctuate either side of zero.
-- **Attack level Δ** is the median change in treble around attacks. Negative means softer. **Pre-attack noise** is the mean positive excess in the 11 ms ending 4 ms before each attack. Both require at least three detected attacks and a repaired track.
+- **Steady ripple** measures persistent 40 ms level patterns. The graph uses overlapping windows up to 2.64 seconds long, updated every 240 ms. The full score uses windows up to 7.92 seconds. Both need at least 1.2 seconds. Values near zero can fluctuate either side of zero.
+- **Attack level Δ** is the median change in treble around attacks. Negative means softer. **Pre-attack noise** is the mean positive excess in the 11 ms ending 4 ms before each attack. The full scores require three detected attacks. Individual markers still appear for fewer attacks.
 - **Stereo wobble** measures how much the treble balance between channels moves within 300 ms. It needs stereo audio. Compare it with the original because the music itself can move.
 
 For clips longer than 24 seconds, multi-lag repetition, steady ripple and stereo wobble are averaged over roughly equal sections of up to 24 seconds to limit memory use. These scores describe signal changes. Listen before deciding which repair to keep.
 
-### Reading the charts
+### Diagnostics graphs
 
 **Change** shows repaired minus original for each measurement in 40 ms steps. Teal below zero means a decrease. Orange above zero means an increase. **Fit clip** scales each row to its largest absolute change and shows the range next to the label. Turn it off to compare clips on fixed scales. **Both traces** overlays the original (pink) and repaired (teal) values. Hover to inspect an interval.
 

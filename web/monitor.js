@@ -50,7 +50,12 @@ function monitor(node) {
         font-size:11px; pointer-events:none }
       .readings:not([hidden]) ~ .flutter { visibility:hidden }
       .solo { color:#efa4a2; font-weight:600; padding:4px 0 }
-      .original-only .sources, .original-only .views { display:none }
+      .original-only .sources, .original-only .views > :not(.charts) { display:none }
+      .original-only .views:has(.charts[hidden]) { display:none }
+      .charts { height:25px; font-size:11px; cursor:pointer }
+      .views:has(.charts:not([hidden])) { flex-wrap:wrap }
+      .stat { position:absolute; right:5px; pointer-events:none; font-size:11px; color:#c5d6e1 }
+      .readings:not([hidden]) ~ .stats { visibility:hidden }
       details { background:#1b252e; border-radius:5px; font-size:11px }
       summary { cursor:pointer; padding:4px 7px; color:#c5d6e1; font-weight:600 }
       summary span { float:right; color:#a9bbc7; font-weight:400 }
@@ -105,6 +110,10 @@ function monitor(node) {
         <button style="--ink:#f2ce80" title="Original minus repaired">Difference <small></small> <kbd>D</kbd></button>
       </div>
       <div class="views" role="group" aria-label="Chart view">
+        <select class="charts" hidden aria-label="Graph set">
+          <option value="analysis">Analysis</option>
+          <option value="activity">Diagnostics</option>
+        </select>
         <button aria-pressed="true" title="Repaired minus original">Change</button>
         <button aria-pressed="false">Both traces</button>
         <label class="fit" title="Scale each change plot to its largest change in this clip">
@@ -113,14 +122,14 @@ function monitor(node) {
         <div class="legend"><span>↓ Decrease</span><span>↑ Increase</span></div>
       </div>
       <div class="solo" hidden>Original only · No repair comparison</div>
-      <details open hidden>
+      <details hidden>
         <summary>Full clip<span></span></summary>
         <dl></dl>
       </details>
       <div class="plot">
         <canvas></canvas><div class="region" hidden></div><div class="head" hidden></div>
         <div class="probe" hidden></div><div class="readings" hidden></div>
-        <div class="flutter" hidden></div>
+        <div class="stats"></div><div class="flutter" hidden></div>
       </div>
       <footer><span>Run the workflow to load audio.</span><button disabled>Reset loop</button></footer>
     </section>`;
@@ -207,6 +216,22 @@ function monitor(node) {
       data.wobble, " dB");
   }
 
+  const charts = find(".charts"), stats = find(".stats");
+  const analyzing = () => !charts.hidden && charts.value === "analysis";
+  charts.onchange = () => { root.focus({ preventScroll: true }); plot(); draw(); };
+  // The attack rows are paired differences at original onsets in both views.
+  const analysis = [
+    ["Repeat measurements", "Multi-lag target ≈ 0 · pp = percentage points", [
+      ["Repeating share", "share", null, 100, "%"],
+      ["Multi-lag repetition", "repetition", null, 100, "%", true],
+      ["Steady ripple", "ripple", null, 100, "%", true],
+    ]],
+    ["Side effects", "Attack markers show changes in both views", [
+      ["Stereo wobble", "wobble", null, 5, " dB"],
+      ["Attack level Δ", "attack", null, 6, " dB", true],
+      ["Pre-attack noise", "pre", null, 6, " dB"],
+    ]],
+  ];
   const groups = [
     ["Repair targets", "↓ Lower is better", [
       ["40 ms repetition", 0, 3, 1],
@@ -250,11 +275,12 @@ function monitor(node) {
     g.scale(2, 2);
     probe.hidden = readings.hidden = true;
     readings.replaceChildren();
+    stats.replaceChildren();
     rows = [];
     if (!buffers) return;
     const trace = clip.trace, dx = w * clip.hop / buffers[0].duration;
     const header = h < 270 ? 17 : 21;
-    const sections = clip.original_only ? soloGroups : [...groups, clip.unrepeat ? unrepeat : substitution];
+    const sections = analyzing() ? analysis : clip.original_only ? soloGroups : [...groups, clip.unrepeat ? unrepeat : substitution];
     const count = sections.reduce((n, section) => n + section[2].length, 0);
     const step = (h - sections.length * header) / count;
     let y = 0;
@@ -268,78 +294,132 @@ function monitor(node) {
       g.fillStyle = "#bdcbd5";
       g.fillText(hint, w - g.measureText(hint).width - 6, y + header / 2 + 4);
       y += header;
-      for (const [label, a, other, max] of items) {
-        const b = clip.original_only ? null : other;
-        const counts = a === 8 ? trace[10] : null;
-        const differential = change && b !== null;
-        const unit = a === 2 || a === 8 ? " dB" : "";
-        const readout = document.createElement("span");
-        readout.style.top = y + "px";
-        readings.append(readout);
-        rows.push({ a, b, counts, differential, unit, readout });
-        if (counts) flutter.style.top = y + "px";
+      for (const [label, key, other, max, units, signed] of items) {
+        const curves = clip.summary?.curves;
+        const event = key === "attack" || key === "pre";
+        const [a, b] = analyzing()
+          ? (event ? [curves[key]] : curves[key])
+          : [trace[key], other == null || clip.original_only ? null : trace[other]];
+        const counts = key === 8 ? trace[10] : null;
+        const differential = change && !!b;
+        const unit = units ?? (key === 2 || key === 8 ? " dB" : "");
         const top = y + 14, bottom = y + step - 2;
         g.fillStyle = rows.length % 2 ? "#1b252e" : "#202e38";
         g.fillRect(0, y, w, step);
         g.fillStyle = "#dae4ea";
         g.fillText(label, 6, y + 11);
+        const readout = document.createElement("span");
+        readout.style.top = y + "px";
+        readings.append(readout);
+        const stat = document.createElement("span");
+        stat.className = "stat";
+        stat.style.top = y + "px";
+        if (analyzing()) stats.append(stat);
+        rows.push({ a, b, counts, differential, unit, readout, event, stat, key });
+        if (counts) flutter.style.top = y + "px";
+        y += step;
+        const valid = j => a?.[j] != null && (!counts || counts[j]) && (!b || b[j] != null);
+        if (analyzing() && !a?.some((v, j) => valid(j))) {
+          stat.textContent = event ? (clip.original_only ? "No comparison" : "No attacks")
+            : key === "wobble" ? "Needs stereo ≥ 300 ms" : "Insufficient audio";
+          continue;
+        }
         if (counts) {
           g.fillStyle = "#111920";
           counts.forEach((n, j) => {
             if (!n) g.fillRect(j * dx, top, dx + 0.3, bottom - top);
           });
         }
-        if (differential) {
-          const mid = (top + bottom) / 2;
-          const range = fit.checked ? trace[a].reduce((peak, v, j) =>
-            Math.max(peak, Math.abs(trace[b][j] - v)), 0.001) : max;
+        const centered = differential || signed;
+        const zero = centered ? (top + bottom) / 2 : bottom;
+        const value = j => differential ? b[j] - a[j] : a[j];
+        const range = (differential || event) && fit.checked && change
+          ? a.reduce((peak, v, j) => valid(j) ? Math.max(peak, Math.abs(value(j))) : peak, .001)
+          : max;
+        const scale = v => Math.max(-1, Math.min(1, v / range)) * (zero - top);
+        if (differential || analyzing()) {
           g.fillStyle = "#a9bbc7";
-          g.fillText("±" + range.toFixed(3) + unit, 13 + g.measureText(label).width, y + 11);
-          trace[a].forEach((v, j) => {
-            if (counts && !counts[j]) return;
-            const delta = trace[b][j] - v;
-            g.fillStyle = delta > 0 ? orange : teal;
-            g.fillRect(j * dx, mid, dx + 0.15,
-              -(mid - top) * Math.max(-1, Math.min(1, delta / range)));
-          });
+          const prefix = centered ? "±" : "0–";
+          g.fillText(prefix + Number(range.toFixed(3)) + (differential && unit === "%" ? " pp" : unit), 13 + g.measureText(label).width, top - 3);
+        }
+        if (centered) {
           g.fillStyle = "#adc3d06b";
-          g.fillRect(0, mid - 0.5, w, 1);
+          g.fillRect(0, zero - 0.5, w, 1);
+        }
+        if (differential || event) {
+          a.forEach((v, j) => {
+            if (!valid(j)) return;
+            const delta = value(j);
+            g.fillStyle = delta > 0 ? orange : teal;
+            g.fillRect(j * dx, zero, Math.max(event ? 1 : 0, dx + 0.15), -scale(delta));
+            if (event) g.fillRect(j * dx, zero - scale(delta) - 1, 2, 2);
+          });
         } else {
-          for (const k of [a, b]) {
-            if (k === null) continue;
-            g.strokeStyle = clip.original_only ? pink : b === null ? "#e1be67" : k === a ? pink : teal;
+          for (const values of [a, b]) {
+            if (!values) continue;
+            g.strokeStyle = clip.original_only ? pink : !b ? "#e1be67" : values === a ? pink : teal;
             g.beginPath();
-            trace[k].forEach((v, j) => {
-              if (counts && !counts[j]) return;
-              const x = j * dx, level = bottom - (bottom - top) * Math.min(1, v / max);
-              if (!j || (counts && !counts[j - 1])) g.moveTo(x, level);
+            values.forEach((v, j) => {
+              if (v == null || (counts && !counts[j])) return;
+              const x = j * dx, level = zero - scale(v);
+              if (values[j - 1] == null || (counts && !counts[j - 1])) g.moveTo(x, level);
               else g.lineTo(x, level);
-              if (counts && !counts[j + 1]) g.lineTo(x + Math.max(1, dx), level);
+              if (values[j + 1] == null || (counts && !counts[j + 1])) g.lineTo(x + Math.max(1, dx), level);
             });
             g.stroke();
           }
         }
-        y += step;
       }
     }
+    if (analyzing()) showSelection(lo, hi);
   }
+
+  function reading(row, v, other) {
+    const { differential, unit } = row;
+    if (v == null || (differential && other == null)) return "—";
+    const digits = unit === "%" ? 2 : 3;
+    const formatValue = x => Math.abs(x) < .5 * 10 ** -digits ? (0).toFixed(digits) : x.toFixed(digits);
+    if (differential) {
+      const delta = other - v;
+      const text = formatValue(delta);
+      return (Number(text) > 0 ? "+" : "") + text + (unit === "%" ? " pp" : unit);
+    }
+    return formatValue(v) + (other == null ? "" : " → " + formatValue(other)) + unit;
+  }
+
+  function showSelection(start, end) {
+    const first = Math.floor(start / clip.hop), last = Math.ceil(end / clip.hop);
+    const loop = start > 0 || end < buffers[0].duration;
+    for (const row of rows) {
+      const { a, b, stat, key, event } = row;
+      if (!a?.some(v => v != null)) continue;
+      function mean(values) {
+        let sum = 0, n = 0;
+        for (let j = first; j < last; j++) {
+          if (a[j] == null || (b && b[j] == null)) continue;
+          sum += values[j];
+          n++;
+        }
+        return n ? sum / n : null;
+      }
+      const score = clip.summary[key];
+      const v = loop ? mean(a) : event ? score : score[0];
+      const other = loop ? b && mean(b) : score?.[1];
+      stat.textContent = (loop ? "Loop mean  " : "Clip  ") + reading(row, v, other);
+    }
+  }
+
   function inspect(t) {
     const j = Math.min(clip.trace[0].length - 1, Math.floor(t / clip.hop));
     probe.hidden = readings.hidden = false;
     probe.style.left = 100 * t / buffers[0].duration + "%";
-    for (const { a, b, counts, differential, unit, readout } of rows) {
-      const v = clip.trace[a][j];
-      readout.style.color = "#e4edf4";
-      if (counts && !counts[j]) {
-        readout.textContent = "No decay";
-      } else if (differential) {
-        const delta = clip.trace[b][j] - v;
-        if (delta) readout.style.color = delta > 0 ? orange : teal;
-        readout.textContent = (delta > 0 ? "+" : "") + delta.toFixed(3) + unit;
-      } else {
-        readout.textContent = v.toFixed(3) +
-          (b === null ? "" : " → " + clip.trace[b][j].toFixed(3)) + unit;
-      }
+    for (const row of rows) {
+      const { a, b, counts, differential, readout, event } = row;
+      const v = a?.[j], other = b?.[j];
+      const delta = differential && v != null && other != null ? other - v : 0;
+      readout.style.color = delta ? delta > 0 ? orange : teal : "#e4edf4";
+      readout.textContent = counts && !counts[j] ? "No decay"
+        : event && a && v == null ? "No attack" : reading(row, v, other);
     }
   }
   const observer = new ResizeObserver(plot);
@@ -387,7 +467,10 @@ function monitor(node) {
     const duration = buffers[0].duration;
     const a = anchor === null ? lo : Math.min(anchor, end);
     const b = anchor === null ? hi : Math.max(anchor, end);
-    showFlutter(a, b);
+    if (analyzing()) {
+      flutter.hidden = true;
+      showSelection(a, b);
+    } else showFlutter(a, b);
     region.hidden = a === 0 && b === duration;
     region.style.left = 100 * a / duration + "%";
     region.style.width = 100 * (b - a) / duration + "%";
@@ -544,6 +627,7 @@ function monitor(node) {
   diff.onclick = () => choose(mode === 2 ? previous : 2);
   root.onkeydown = (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.target === select) return;
+    if (e.target === charts && e.key !== " ") return;
     if ((e.target === fit || e.target === find("summary")) && e.key === " ") { e.stopPropagation(); return; }
     if (e.target === volume && !["o", "r", "d", " "].includes(e.key.toLowerCase())) return;
     const b = ({
@@ -565,6 +649,7 @@ function monitor(node) {
     ready(false);
     plot();
     clip = clips[select.selectedIndex];
+    charts.hidden = !clip.summary?.curves;
     showSummary();
     status.textContent = "Loading…";
     try {

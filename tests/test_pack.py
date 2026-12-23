@@ -85,6 +85,17 @@ class PackTest(unittest.TestCase):
         json.dumps(scores, allow_nan=False)
         self.assertAlmostEqual(scores["attack"], 6.0206, places=3)
         self.assertGreater(scores["pre"], 0)
+        curves = scores["curves"]
+        for key in ("share", "repetition", "ripple", "wobble"):
+            self.assertEqual(len(curves[key]), 2)
+            for track in curves[key]:
+                self.assertEqual(len(track), 50)
+                self.assertTrue(any(v is not None for v in track))
+        attacks = [i for i, v in enumerate(curves["attack"]) if v is not None]
+        self.assertEqual(attacks, [i // 1920 for i in range(6000, 96000, 12000)])
+        for i in attacks:
+            self.assertAlmostEqual(curves["attack"][i], 6.0206, places=3)
+            self.assertIsNotNone(curves["pre"][i])
         self.assertAlmostEqual(*scores["wobble"], places=3)
         self.assertAlmostEqual(*scores["ripple"], places=3)
         self.assertAlmostEqual(*scores["repetition"], places=3)
@@ -93,6 +104,32 @@ class PackTest(unittest.TestCase):
         self.assertIsNone(silent["attack"])
         self.assertEqual(silent["repetition"], [None, None])
         self.assertEqual(measure(torch.zeros(1, 1, 1))["ripple"], [None])
+        self.assertNotIn("attack", measure(x[None])["curves"])
+
+    def test_analysis_across_block_boundary(self):
+        x = torch.randn(1, 6 * 48000 + 4817, generator=torch.Generator().manual_seed(7))
+        x[:, 96000:] += x[:, 96000-1920:-1920].clone() * .8
+        data = pack.nodes.measure(x[None])
+        curves = data["curves"]
+        for name in ("share", "repetition", "wobble", "ripple"):
+            self.assertEqual(len(curves[name][0]), 153)
+        self.assertTrue(all(v is None for v in curves["wobble"][0]))
+        for name in ("share", "repetition"):
+            values = curves[name][0]
+            self.assertGreater(np.mean(values[60:145]), np.mean(values[5:40]) + 10)
+            self.assertIsNotNone(values[150])
+
+    @unittest.skipUnless(torch.cuda.is_available(), "needs CUDA or ROCm")
+    def test_measurement_gpu_matches_cpu(self):
+        x = torch.randn(2, 96000, generator=torch.Generator().manual_seed(7))
+        x[:, 1920:] += x[:, :-1920].clone() * .7
+        pair = torch.stack([x, x.flip(0)])
+        cpu = pack.nodes.measure(pair)
+        gpu = pack.nodes.measure(pair, "cuda")
+        for key in ("share", "repetition", "ripple", "wobble"):
+            np.testing.assert_allclose(cpu[key], gpu[key], atol=.01)
+            np.testing.assert_allclose(np.array(cpu["curves"][key], float),
+                                       np.array(gpu["curves"][key], float), atol=.05)
 
     def test_skip_clip_measurements(self):
         with (

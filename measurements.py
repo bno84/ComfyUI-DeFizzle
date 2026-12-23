@@ -1,145 +1,171 @@
-"""Passage measurements for the monitor. Inputs are unscaled 48 kHz audio."""
+"""Full-clip scores and 40 ms traces from the same unscaled audio."""
 
 import numpy as np
-from scipy import fft, ndimage, signal
+from scipy import ndimage, signal
 import torch
+import torch.nn.functional as F
 
 from .unrepeat import (
-    BINS, DECOYS, FRAMES, GRID, HIGH, HOP, LOW, P, REGIONS, S, STEPS,
-    blocks, level_floor, normalise, posterior, smooth, stft,
+    BINS,
+    DECOYS,
+    FFT,
+    FRAMES,
+    GRID,
+    HIGH,
+    HOP,
+    LOW,
+    P,
+    REGIONS,
+    S,
+    STEPS,
+    blocks,
+    level_floor,
+    normalise,
+    posterior,
+    smooth,
+    stft,
 )
 
-
-# Mean score for 10 s of stereo white noise (torch seed 1), 4–18 kHz, excluding 200 ms at each end.
+# Mean score of 10 s stereo white noise (torch seed 1), excluding 200 ms at each end.
 CHANCE = 0.062844716
 REPEAT_BANDS = np.geomspace(4000, 16000, 7)
-# Offset the measurement bands from the correction bands.
 RIPPLE_BANDS = np.geomspace(3300, 17500, 9)
 
 
-def split(x, edges):
-    """Brick-wall bands, (bands, channels, samples)."""
-    f = fft.rfftfreq(x.shape[-1], 1 / S)
-    X = fft.rfft(x)
-    return np.stack([
-        fft.irfft(X * ((f >= a) & (f < b)), x.shape[-1]) for a, b in zip(edges, edges[1:])
-    ])
+def signed_root(x):
+    return 100 * np.sign(x) * np.sqrt(abs(x))
 
 
-def repeat_parts(x):
-    """RMS correlation in percent at 40/80/120 ms, and 5-15 ms off them."""
-    b = split(x, REPEAT_BANDS)
-    n = b.shape[-1]
-
-    def r2(lag):
-        a, c = b[..., lag:], b[..., : n - lag]
-        m = (n - lag) // P
-        a, c = (v[..., : m * P].reshape(*v.shape[:2], m, P) for v in (a, c))
-        ea, ec = (a * a).sum((1, 3)), (c * c).sum((1, 3))
-        floor = 1e-5 * max(ea.max(), 1e-20)
-        ok = (ea > floor) & (ec > floor)
-        rho = (a * c).sum((1, 3)) / np.sqrt(ea * ec + 1e-30)
-        return (rho**2 * ok).sum() / max(ok.sum(), 1)
-
-    on = np.mean([r2(P * k) for k in (1, 2, 3)])
-    off = np.mean([r2(P * k + d) for k in (1, 2, 3) for d in (-720, -480, -240, 240, 480, 720)])
-    return 100 * np.sqrt(on), 100 * np.sqrt(off)
+def split(spectrum, n, edges):
+    """Reuse the forward transform for the two different band layouts."""
+    bins = torch.arange(spectrum.shape[-1], device=spectrum.device)
+    limits = torch.as_tensor(np.ceil(edges * n / S).astype(int), device=bins.device)
+    masks = (bins >= limits[:-1, None]) & (bins < limits[1:, None])
+    return torch.fft.irfft(spectrum * masks[:, None], n)
 
 
-def repeat_excess(x):
-    """Grid-locked waveform repetition in percent (signed RMS correlation).
-
-    Zero is the target. Negative means less related than the nearby lags,
-    which is overcorrection and not a better score.
-    """
-    on, off = repeat_parts(x)
-    v = on**2 - off**2
-    return np.sign(v) * np.sqrt(abs(v))
-
-
-def steady_ripple(x, seconds=8):
-    """The part of the ripple that keeps its pattern for seconds, percent RMS.
-
-    Repeating noise also has a repeating envelope, but forgets it within a few
-    hundred ms. Products of frames 1 s or more apart keep only the pattern
-    that a slow gain correction can remove, and average to zero without one.
-    """
-    w = 6 * P
-    b = split(x, RIPPLE_BANDS)
-    n = b.shape[-1] // w
-    p = (b[..., : n * w].reshape(*b.shape[:2], n, w) ** 2).mean(1)
-    e = p.mean(-1)
-    a = fft.rfft(p)[..., 6 * np.arange(3, 49)] / (w * e[..., None] + 1e-20)
-    a *= np.sqrt(e > 1e-5 * e.max())[..., None]
-    size, total, count = min(n, round(seconds / 0.24)), 0, 0
-    for i in range(0, n - size + 1, size):
-        c = a[:, i : i + size]
-        far = abs(np.subtract.outer(np.arange(size), np.arange(size))) >= 4
-        total += np.einsum("bik,bjk,ij->", c, c.conj(), far).real
-        count += far.sum() * len(a)
-    v = 2 * total / max(count, 1)
-    return 100 * np.sign(v) * np.sqrt(abs(v))
-
-
-def treble(x, low=4000, high=16000):
-    return signal.sosfiltfilt(
-        signal.butter(4, [low, high], fs=S, btype="bandpass", output="sos"), x
+def repetition(b):
+    """RMS correlation excess at 40/80/120 ms versus adjacent control lags."""
+    n = b.shape[-1] // HOP
+    # All lags are multiples of 5 ms. Reuse 40 ms energies across all 21 lags.
+    energy = b[..., : n * HOP].unflatten(-1, (n, HOP)).square().sum((1, 3))
+    energy = energy.unfold(1, GRID, 1).sum(-1)
+    frames = n // GRID
+    lags = [k * GRID + d for d in (0, -3, -2, -1, 1, 2, 3) for k in (1, 2, 3)]
+    correlations = []
+    for lag in lags:
+        m = (n - lag) // GRID
+        lo, hi = lag * HOP, m * P
+        cross = (b[..., lo : lo + hi] * b[..., :hi]).unflatten(-1, (m, P)).sum((1, 3))
+        correlations.append(F.pad(cross, (0, frames - m)))
+    cross = torch.stack(correlations)
+    offsets = (
+        torch.as_tensor(lags, device=b.device)[:, None]
+        + torch.arange(frames, device=b.device) * GRID
+    )
+    a = F.pad(energy, (0, max(lags)))[:, offsets].transpose(0, 1)
+    c = energy[:, ::GRID]
+    floor = 1e-5 * a.amax((1, 2), keepdim=True).clamp_min(1e-20)
+    ok = (a > floor) & (c > floor)
+    r2 = (cross.square() / (a * c + 1e-30) * ok).sum(1).cpu().numpy()
+    count = ok.sum(1).cpu().numpy()
+    means = r2.sum(1) / count.sum(1).clip(1)
+    # Centre each observation between its two frames.
+    local = []
+    for group in (slice(3), slice(3, None)):
+        sums = np.zeros(frames)
+        counts = np.zeros(frames)
+        for lag, values, weights in zip(lags[group], r2[group], count[group]):
+            shift = round(lag / (2 * GRID))
+            sums[shift:] += values[: frames - shift]
+            counts[shift:] += weights[: frames - shift]
+        local.append(sums / np.where(counts, counts, np.nan))
+    return signed_root(means[:3].mean() - means[3:].mean()), signed_root(
+        local[0] - local[1]
     )
 
 
-def onsets(ref, rise=8.0):
-    """Sample positions of treble attacks in the reference."""
-    e = (treble(ref) ** 2).mean(0)
-    n = len(e) // 48
-    ms = e[: n * 48].reshape(n, 48).mean(1)
+def ripple(b):
+    """Compare envelope spectra at least four 240 ms frames apart."""
+    n = b.shape[-1] // (6 * P)
+    power = (
+        b[..., : n * 6 * P].reshape(len(b), len(b[0]), n, 6, P).square().mean((1, 3))
+    )
+    energy = power.mean(-1)
+    # Folding the six periods first leaves precisely the needed 25 Hz harmonics.
+    a = torch.fft.rfft(power)[..., 3:49] / (P * energy[..., None] + 1e-20)
+    a = (a * (energy > 1e-5 * energy.max())[..., None]).cpu().numpy()
+
+    # Prefix sums of lag products let overlapping windows share spectra.
+    def contrast(size, stride):
+        starts = np.arange(0, n - size + 1, stride)
+        products = np.zeros(len(starts))
+        for lag in range(4, size):
+            v = np.einsum("bik,bik->i", a[:, lag:], a[:, :-lag].conj()).real
+            total = np.r_[0.0, v.cumsum(dtype=float)]
+            products += total[starts + size - lag] - total[starts]
+        return 4 * products / ((size - 4) * (size - 3) * len(a))
+
+    size = min(n, 33)
+    score = signed_root(contrast(size, size).mean())
+    width = min(n, 11)
+    local = signed_root(contrast(width, 1))
+    centres = (np.arange(len(local)) + width / 2) * 6
+    return score, np.interp(np.arange(n * 6) + 0.5, centres, local)
+
+
+def attacks(pair, frames):
+    """Measure both windows at each original onset, filtering each track once."""
+    sos = signal.butter(4, [4000, 16000], fs=S, btype="bandpass", output="sos")
+
+    def energy(x):
+        return (signal.sosfiltfilt(sos, x.numpy()) ** 2).mean(0)
+
+    a = energy(pair[0])
+    ms = a[: len(a) // 48 * 48].reshape(-1, 48).mean(1)
     fast = ndimage.uniform_filter1d(ms, 3)
     before = ndimage.uniform_filter1d(ms, 20, origin=9)
     before = np.r_[np.full(4, before[0]), before[:-4]]
     score = 10 * np.log10((fast + 1e-12) / (before + 1e-7 * ms.max() + 1e-12))
     loud = fast > 1e-3 * np.percentile(fast, 99.5)
-    peaks, _ = signal.find_peaks(np.where(loud, score, 0), height=rise, distance=40)
-    return peaks[(peaks > 40) & (peaks < n - 40)] * 48
-
-
-def attack(ref, y):
-    """Median attack change and mean positive pre-attack excess, in dB."""
-    at = onsets(ref)
-    if len(at) < 3:
-        return None, None
-    a, b = ((treble(v) ** 2).mean(0) for v in (ref, y))
+    peaks, _ = signal.find_peaks(np.where(loud, score, 0), height=8, distance=40)
+    at = peaks[(peaks > 40) & (peaks < len(ms) - 40)] * 48
+    b = energy(pair[1])
 
     def level(v, lo, hi):
-        c = np.r_[0, np.cumsum(v)]
-        return 10 * np.log10((c[at + hi] - c[at + lo]) / (hi - lo) + 1e-14)
+        power = np.lib.stride_tricks.sliding_window_view(v, hi - lo)[at + lo].mean(1)
+        return 10 * np.log10(power + 1e-14)
 
-    peak = level(b, -96, 192) - level(a, -96, 192)
-    # Smear below -40 dB of the attack is ignored, also before digital silence.
     top = level(a, -96, 192)
-    pre = np.maximum(level(b, -720, -192), top - 40) - np.maximum(level(a, -720, -192), top - 40)
-    return float(np.median(peak)), float(np.mean(np.maximum(pre, 0)))
+    delta = level(b, -96, 192) - top
+    pre = np.maximum(level(b, -720, -192), top - 40) - np.maximum(
+        level(a, -720, -192), top - 40
+    )
+    for name, values, reduce in (
+        ("attack", delta, np.median),
+        ("pre", pre.clip(0), np.mean),
+    ):
+        trace = np.full(frames, np.nan)
+        trace[at // P] = values
+        yield name, reduce(values) if len(at) >= 3 else None, trace
 
 
-def image_wobble(x):
-    """How much the left/right balance moves within 300 ms, in dB RMS.
+def wobble(power):
+    """Level-weighted stereo movement within 300 ms, from the share STFT."""
+    left, right = ndimage.uniform_filter1d(power, 4, axis=-1)
+    d = 10 * np.log10((left + 1e-10) / (right + 1e-10))
+    d -= ndimage.uniform_filter1d(d, 60, axis=-1)
+    w = left + right
+    weighted = w * d**2
+    total = np.sqrt(weighted.sum(1) / (w.sum(1) + 1e-20)).mean()
 
-    Six treble bands, 20 ms windows, weighted by level. Compare with the
-    input: wide recordings move by themselves. Undefined for mono.
-    """
-    if len(x) == 1:
-        return None
-    f, _, Z = signal.stft(x, S, nperseg=960, noverlap=720)
-    edges, out = np.geomspace(4000, 16000, 7), []
-    for a, b in zip(edges, edges[1:]):
-        p = (abs(Z[:, (f >= a) & (f < b)]) ** 2).sum(1)
-        left, right = ndimage.uniform_filter1d(p, 4, axis=1)
-        d = 10 * np.log10((left + 1e-10) / (right + 1e-10))
-        d -= ndimage.uniform_filter1d(d, 60)
-        w = left + right
-        out.append(np.sqrt((w * d**2).sum() / (w.sum() + 1e-20)))
-    return float(np.mean(out))
+    def bins(x):
+        return np.add.reduceat(x, np.arange(0, x.shape[-1], GRID), axis=1)
+
+    return total, np.sqrt(bins(weighted) / (bins(w) + 1e-20)).mean(0)
 
 
-def score(u, power, shift=0):
+def score(u, power, shift):
     """Strongest coherence with a neighbour at 40, 80 or 120 ms, plus shift."""
     best = u.real.new_zeros(HIGH - LOW, u.shape[-1])
     for k in (1, 2, 3):
@@ -147,86 +173,91 @@ def score(u, power, shift=0):
         a, b = u[..., :-lag], u[..., lag:]
         cross = (a.real * b.real + a.imag * b.imag).mean(0)
         pair = power[:, :-lag] + power[:, lag:]
-        # Average over five frames, then use running sums for the 71-bin
-        # window. The supplied margins cover every output frequency.
         pooled = smooth(torch.stack((cross, pair)), 1, FRAMES)
-        sums = torch.nn.functional.pad(pooled.cumsum(1, dtype=torch.float64), (0, 0, 1, 0))
-        c, q = ((sums[:, BINS:] - sums[:, :-BINS]) / BINS).float()
+        if pooled.is_cuda:
+            c, q = F.avg_pool2d(pooled, (BINS, 1), 1)
+        else:
+            sums = F.pad(pooled.cumsum(1, dtype=torch.float64), (0, 0, 1, 0))
+            c, q = ((sums[:, BINS:] - sums[:, :-BINS]) / BINS).float()
         coherence = c / (0.5 * q + 1e-3)
         best[:, :-lag] = torch.maximum(best[:, :-lag], coherence)
         best[:, lag:] = torch.maximum(best[:, lag:], coherence)
     return best
 
 
-def histogram(s, ok):
-    i = (s.clamp(0, 0.999) * STEPS).long()
-    return torch.stack([
-        torch.bincount(i[a:b][ok[a:b]], minlength=STEPS)
-        for a, b in REGIONAL_BANDS
-    ]).double()
-
-
-REGIONAL_BANDS = [(max(a, LOW) - LOW, min(b, HIGH) - LOW)
-                  for a, b in zip(REGIONS, REGIONS[1:])]
-
-
-@torch.inference_mode()
-def repeating_share(x):
-    """Estimate the fraction of audible treble explained by repeated noise."""
-    floor = level_floor(x, "cpu")
-    hist = torch.zeros(1 + len(DECOYS), len(REGIONS) - 1, STEPS, dtype=torch.float64)
-    # Retain only per-score counts for the non-overlapping cores. The
-    # posterior is piecewise linear, so interpolation weights suffice.
-    weights = torch.zeros_like(hist[0])
-    count = 0
+def spectral(x, device):
+    """Calibrate once per clip. Keep only the interpolation weights for each 40 ms bin."""
+    floor = level_floor(x, device)
+    hist = torch.zeros(
+        1 + len(DECOYS), len(REGIONS) - 1, STEPS, dtype=torch.int64, device=device
+    )
+    region = torch.arange(LOW, HIGH, device=device)[:, None]
+    offsets = ((region >= REGIONS[1]).int() + (region >= REGIONS[2]).int()) * STEPS
+    weights, counts, stereo = [], [], []
     for start, end, left, right in blocks(x.shape[-1]):
-        u, p = normalise(stft(x[:, left:right]))
-        ok = smooth(p, 21, 5)[LOW:HIGH] > floor
+        part = x[:, left:right].to(device)
+        # Match the padded final stereo frame without adding a neighbour
+        # to the repeat detector at the end of an uneven clip.
+        pad = -part.shape[-1] % HOP if len(x) == 2 and end == x.shape[-1] else 0
+        X = stft(F.pad(part, (0, pad)) if pad else part)
+        first = (start - left) // HOP
+        core = slice(first, (end - left) // HOP)
+        if len(x) == 2:
+            edges = np.ceil(REPEAT_BANDS * FFT / S).astype(int)
+            last = X.shape[-1] if end == x.shape[-1] else core.stop
+            z = X[..., first:last].abs().square()
+            stereo.append(
+                torch.stack([z[:, a:b].sum(1) for a, b in zip(edges, edges[1:])], 1)
+                / (FFT / 2) ** 2
+            )
+        u, p = normalise(X[..., :-1] if pad else X)
+        ok = (smooth(p, 21, 5)[LOW:HIGH] > floor).int()
         u = u[:, LOW - BINS // 2 : HIGH + BINS // 2].contiguous()
         power = u.abs().square().mean(0)
-        target = score(u, power)
-        hist[0] += histogram(target, ok)
-        for i, shift in enumerate(DECOYS, 1):
-            hist[i] += histogram(score(u, power, shift), ok)
-        ok[:, :(start - left) // HOP] = False
-        ok[:, (end - left) // HOP:] = False
-        for row, (a, b) in zip(weights, REGIONAL_BANDS):
-            s = target[a:b][ok[a:b]]
-            count += s.numel()
-            need = (1 - CHANCE / s.clamp_min(1e-3)).clamp(0, 1)
-            t = (s * STEPS - 0.5).clamp(0, STEPS - 1)
-            i = t.long().clamp(max=STEPS - 2)
-            row.scatter_add_(0, i, (need * (1 - (t - i))).double())
-            row.scatter_add_(0, i + 1, (need * (t - i)).double())
-    if not count:
-        return None
-    return 100 * float((weights * posterior(hist[0], hist[1:])).sum()) / count
-
-
-def measure(pair):
-    """One or two (channels, samples) CPU tensors, original first."""
-    length = pair.shape[-1]
-    result = {}
-    for key, fn, minimum in (
-        ("share", repeating_share, 6720),
-        ("repetition", repeat_excess, 4 * P + 720),
-        ("ripple", steady_ripple, 30 * P),
-        ("wobble", image_wobble, 14400),
-    ):
-        result[key] = []
-        for x in pair:
-            value = None
-            if length >= minimum:
-                if key == "share":
-                    value = fn(x)
-                elif key != "wobble" or len(x) == 2:
-                    value = np.mean([fn(part) for part in windows(x.numpy())])
-            result[key].append(number(value))
-    peak, pre = None, None
-    if len(pair) == 2 and length >= 4 * P:
-        peak, pre = attack(pair[0].numpy(), pair[1].numpy())
-    result.update(attack=number(peak), pre=number(pre))
-    return result
+        for shift, row in zip((0, *DECOYS), hist):
+            values = score(u, power, shift)
+            if shift == 0:
+                target = values[:, core]
+            idx = (values.clamp(0, 0.999) * STEPS).int() + offsets
+            bins = torch.zeros_like(row, dtype=torch.int32)
+            bins.view(-1).scatter_add_(0, idx.flatten().long(), ok.flatten())
+            row.add_(bins)
+        valid = ok[:, core]
+        need = (1 - CHANCE / target.clamp_min(1e-3)).clamp(0, 1) * valid
+        t = (target * STEPS - 0.5).clamp(0, STEPS - 1)
+        i = t.int().clamp(max=STEPS - 2)
+        frame = torch.arange(t.shape[1], device=device) // GRID
+        base = (frame * hist[0].numel() + offsets + i).long()
+        out = need.new_zeros((t.shape[1] + GRID - 1) // GRID, *hist.shape[1:])
+        out.view(-1).scatter_add_(0, base.flatten(), (need * (1 - (t - i))).flatten())
+        out.view(-1).scatter_add_(0, base.flatten() + 1, (need * (t - i)).flatten())
+        weights.append(out)
+        counts.append(
+            F.pad(valid.sum(0), (0, -t.shape[1] % GRID)).view(-1, GRID).sum(1)
+        )
+    h = hist.cpu().double()
+    table = posterior(h[0], h[1:])
+    total = (torch.cat(weights).cpu() * table).sum((1, 2)).numpy()
+    count = torch.cat(counts).cpu().numpy()
+    yield (
+        "share",
+        100 * total.sum() / count.sum() if count.sum() else None,
+        (100 * total / np.where(count, count, np.nan)),
+    )
+    if stereo and x.shape[-1] >= 14400:
+        # Score the same sections as the other band measurements. Keep the
+        # shared STFT continuous at the boundaries for the graph.
+        power = torch.cat(stereo, -1).cpu().numpy()
+        value, local = wobble(power)
+        if x.shape[-1] > 24 * S:
+            scores = []
+            start = 0
+            for part in windows(x):
+                end = start + (part.shape[-1] + HOP - 1) // HOP
+                scores.append(wobble(power[..., start : end + 1])[0])
+                start = end
+            value = np.mean(scores)
+        yield "wobble", value, local
 
 
 def windows(x):
@@ -240,3 +271,49 @@ def windows(x):
 
 def number(value):
     return round(float(value), 5) if value is not None and np.isfinite(value) else None
+
+
+@torch.inference_mode()
+def measure(pair, device="cpu"):
+    """Return scores and aligned traces. Missing observations stay null."""
+    length = pair.shape[-1]
+    frames = (length + P - 1) // P
+    keys = ("share", "repetition", "ripple", "wobble")
+    summary = {k: [None] * len(pair) for k in keys}
+    summary.update(attack=None, pre=None)
+    traces = {k: [[None] * frames for _ in pair] for k in keys}
+    for track, x in enumerate(pair):
+        if length < 6720:
+            continue
+        for key, value, local in spectral(x, device):
+            summary[key][track] = number(value)
+            traces[key][track][: min(len(local), frames)] = list(
+                map(number, local[:frames])
+            )
+        if length < 4 * P + 720:
+            continue
+        scores = {"repetition": [], "ripple": []}
+        start = 0
+        for chunk in windows(x):
+            n = chunk.shape[-1]
+            spectrum = torch.fft.rfft(chunk.to(device))
+            for key, fn, edges, minimum in (
+                ("repetition", repetition, REPEAT_BANDS, 4 * P + 720),
+                ("ripple", ripple, RIPPLE_BANDS, 30 * P),
+            ):
+                if n >= minimum:
+                    value, local = fn(split(spectrum, n, edges))
+                    scores[key].append(value)
+                    traces[key][track][start : start + len(local)] = list(
+                        map(number, local)
+                    )
+            start += n // P
+        for key, values in scores.items():
+            if values:
+                summary[key][track] = number(np.mean(values))
+    if len(pair) == 2 and length >= 4 * P:
+        for key, value, local in attacks(pair, frames):
+            summary[key] = number(value)
+            traces[key] = list(map(number, local))
+    summary["curves"] = traces
+    return summary

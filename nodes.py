@@ -165,7 +165,7 @@ class DeFizzle:
         return (
             audio,
             {**audio, "waveform": torch.stack(repaired)},
-            {"hop": P, "samples": wave.shape[-1], "traces": traces, "mode": mode},
+            {"hop": P, "samples": wave.shape[-1], "traces": traces, "mode": mode, "device": str(device)},
         )
 
 
@@ -185,7 +185,7 @@ class DeFizzleMonitor:
                 "diagnostics": (DIAG,),
                 "measure_clip": ("BOOLEAN", {
                     "default": False,
-                    "tooltip": "Compute six extra full-clip measurements on CPU. This can add several seconds per minute of stereo audio.",
+                    "tooltip": "Show six analysis graphs and clip scores. Uses the repair device, or CPU for original-only audio.",
                 }),
             },
         }
@@ -223,7 +223,8 @@ class DeFizzleMonitor:
                 trace = features(source).round(5).tolist() + [None] * 5
                 trace.extend([spectral.round(5).tolist(), None, counts.tolist()])
                 pair = x.unsqueeze(0)
-            summary = measure(pair) if measure_clip else None
+            device = diagnostics.get("device", "cpu") if compare else "cpu"
+            summary = measure(pair, device) if measure_clip else None
             pair = pair / pair.abs().amax().clamp_min(1)
             files = []
             for item in pair:
