@@ -13,7 +13,7 @@ Secrets and variables → Actions).
 
 ## Before the next release
 
-- [ ] Modernize DeFizzle Monitor diagnostics. Show repeating share,
+- [x] Modernize DeFizzle Monitor diagnostics. Show repeating share,
   multi-lag repetition, steady ripple, attack level, pre-attack noise
   and stereo wobble. Compare the displayed values with the study
   measurements on the same passages. Check both repair modes, mono

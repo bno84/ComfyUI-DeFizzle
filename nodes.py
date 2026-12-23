@@ -13,6 +13,7 @@ from .unrepeat import unrepeat
 from .gain import correct, P, S
 from .substitution import substitute
 from .spectral import spectral_flutter
+from .measurements import measure
 
 DIAG = "DEFIZZLE_DIAGNOSTICS"
 
@@ -182,10 +183,14 @@ class DeFizzleMonitor:
             "optional": {
                 "repaired": ("AUDIO",),
                 "diagnostics": (DIAG,),
+                "measure_clip": ("BOOLEAN", {
+                    "default": False,
+                    "tooltip": "Compute six extra full-clip measurements on CPU. This can add several seconds per minute of stereo audio.",
+                }),
             },
         }
 
-    def monitor(self, original, repaired=None, diagnostics=None):
+    def monitor(self, original, repaired=None, diagnostics=None, measure_clip=False):
         import folder_paths
 
         a = original["waveform"]
@@ -218,6 +223,7 @@ class DeFizzleMonitor:
                 trace = features(source).round(5).tolist() + [None] * 5
                 trace.extend([spectral.round(5).tolist(), None, counts.tolist()])
                 pair = x.unsqueeze(0)
+            summary = measure(pair) if measure_clip else None
             pair = pair / pair.abs().amax().clamp_min(1)
             files = []
             for item in pair:
@@ -232,6 +238,7 @@ class DeFizzleMonitor:
             clips.append(
                 {
                     "files": files,
+                    "summary": summary,
                     "hop": (diagnostics["hop"] if compare else P) / S,
                     "trace": trace,
                     "original_only": not compare,

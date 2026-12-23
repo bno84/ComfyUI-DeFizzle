@@ -3,6 +3,8 @@ import { api } from "../../scripts/api.js";
 
 function monitor(node) {
   // Keep ComfyUI's global button and input resets out of the player.
+  const toggle = node.widgets?.find(w => w.name === "measure_clip");
+  if (toggle) toggle.label = "Measure clip";
   const host = document.createElement("div");
   const shadow = host.attachShadow({ mode: "open" });
   shadow.innerHTML = `
@@ -49,6 +51,15 @@ function monitor(node) {
       .readings:not([hidden]) ~ .flutter { visibility:hidden }
       .solo { color:#efa4a2; font-weight:600; padding:4px 0 }
       .original-only .sources, .original-only .views { display:none }
+      details { background:#1b252e; border-radius:5px; font-size:11px }
+      summary { cursor:pointer; padding:4px 7px; color:#c5d6e1; font-weight:600 }
+      summary span { float:right; color:#a9bbc7; font-weight:400 }
+      dl { display:grid; grid-template-columns:repeat(3,1fr); margin:0; gap:1px; background:#141a20 }
+      dl div { background:#202e38; padding:4px 7px; cursor:help }
+      dt { color:#b5c5d2 }
+      dd { margin:1px 0 0; font-size:12px; font-weight:600 }
+      dd span:first-child { color:#efa4a2 }
+      dd span:last-child:not(:only-child) { color:#60dfd1 }
       .plot { position:relative; flex:1; min-height:160px; overflow:hidden; border-radius:4px; background:#1b252e }
       canvas { display:block; position:absolute; width:100%; height:100%; touch-action:none; cursor:crosshair }
       .flutter { position:absolute; right:5px; pointer-events:none; font-size:11px;
@@ -102,6 +113,10 @@ function monitor(node) {
         <div class="legend"><span>↓ Decrease</span><span>↑ Increase</span></div>
       </div>
       <div class="solo" hidden>Original only · No repair comparison</div>
+      <details open hidden>
+        <summary>Full clip<span></span></summary>
+        <dl></dl>
+      </details>
       <div class="plot">
         <canvas></canvas><div class="region" hidden></div><div class="head" hidden></div>
         <div class="probe" hidden></div><div class="readings" hidden></div>
@@ -150,6 +165,48 @@ function monitor(node) {
   const probe = find(".probe"), readings = find(".readings");
   let change = true;
   const teal = "#60dfd1", orange = "#ffb574", pink = "#efa4a2";
+  function showSummary() {
+    const data = clip.summary;
+    find("details").hidden = !data;
+    if (!data) return;
+    find("summary span").textContent = clip.original_only ? "Original" : "Original → Repaired";
+    const list = find("dl");
+    list.replaceChildren();
+    function metric(name, hint, values, unit) {
+      const row = document.createElement("div");
+      const title = document.createElement("dt");
+      const result = document.createElement("dd");
+      title.textContent = name;
+      row.title = hint;
+      const digits = unit === "%" ? 1 : 2;
+      if (Array.isArray(values)) {
+        values.forEach((value, i) => {
+          const span = document.createElement("span");
+          span.textContent = value == null ? "—" : value.toFixed(digits) + unit;
+          if (i) result.append(" → ");
+          result.append(span);
+        });
+      } else {
+        result.textContent = values == null ? (clip.original_only ? "No comparison" : "Too few attacks")
+          : (values >= 0.0005 ? "+" : "") + (Math.abs(values) < 0.0005 ? 0 : values).toFixed(3) + unit;
+      }
+      row.append(title, result);
+      list.append(row);
+    }
+    metric("Repeating share", "Estimated share of audible treble that repeats. Requires audible treble and 140 ms.",
+      data.share, "%");
+    metric("Multi-lag repetition", "Correlation at 40, 80 and 120 ms versus nearby lags. Aim for zero. Negative can indicate overcorrection.",
+      data.repetition, "%");
+    metric("Steady ripple", "Persistent 40 ms level pattern. Requires 1.2 s. Near zero means little steady ripple.",
+      data.ripple, "%");
+    metric("Attack level Δ", "Median treble change around original attacks. Negative means softer. Requires three attacks.",
+      data.attack, " dB");
+    metric("Pre-attack noise", "Mean excess treble 15 to 4 ms before original attacks. Requires three attacks.",
+      data.pre, " dB");
+    metric("Stereo wobble", "Left/right treble balance movement over 300 ms. Requires stereo audio.",
+      data.wobble, " dB");
+  }
+
   const groups = [
     ["Repair targets", "↓ Lower is better", [
       ["40 ms repetition", 0, 3, 1],
@@ -159,11 +216,14 @@ function monitor(node) {
       ["Level flutter · 6–13 Hz", 2, 5, 7],
       ["Spectral flutter · decays", 8, 9, 2],
     ]],
-    ["Repair activity", "", [
-      ["Repeat evidence", 6, null, 1],
-      ["Noise mix", 7, null, 1],
-    ]],
   ];
+  const substitution = ["Repair activity", "", [
+    ["Repeat evidence", 6, null, 1],
+    ["Noise mix", 7, null, 1],
+  ]];
+  const unrepeat = ["Repair activity", "First pass · any adjustment", [
+    ["Active bands", 6, null, 1],
+  ]];
   const soloGroups = [
     groups[0],
     ["Flutter", "6–13 Hz", groups[1][2]],
@@ -194,8 +254,9 @@ function monitor(node) {
     if (!buffers) return;
     const trace = clip.trace, dx = w * clip.hop / buffers[0].duration;
     const header = h < 270 ? 17 : 21;
-    const sections = clip.original_only ? soloGroups : groups;
-    const step = (h - sections.length * header) / (clip.original_only ? 4 : trace[10] ? 6 : 5);
+    const sections = clip.original_only ? soloGroups : [...groups, clip.unrepeat ? unrepeat : substitution];
+    const count = sections.reduce((n, section) => n + section[2].length, 0);
+    const step = (h - sections.length * header) / count;
     let y = 0;
     for (const [title, hint, items] of sections) {
       g.fillStyle = "#10171e";
@@ -483,7 +544,7 @@ function monitor(node) {
   diff.onclick = () => choose(mode === 2 ? previous : 2);
   root.onkeydown = (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.target === select) return;
-    if (e.target === fit && e.key === " ") { e.stopPropagation(); return; }
+    if ((e.target === fit || e.target === find("summary")) && e.key === " ") { e.stopPropagation(); return; }
     if (e.target === volume && !["o", "r", "d", " "].includes(e.key.toLowerCase())) return;
     const b = ({
       o: original, r: repaired, d: diff, " ": play,
@@ -504,7 +565,7 @@ function monitor(node) {
     ready(false);
     plot();
     clip = clips[select.selectedIndex];
-    groups[2][2][0][0] = clip.unrepeat ? "Active bands" : "Repeat evidence";
+    showSummary();
     status.textContent = "Loading…";
     try {
       if (!ctx) {

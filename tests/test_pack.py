@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import sys
 import tempfile
 import types
@@ -24,7 +25,8 @@ class PackTest(unittest.TestCase):
 
     def test_connections_and_bypass(self):
         self.assertEqual(
-            [key for group in pack.DeFizzleMonitor.INPUT_TYPES().values() for key in group],
+            [key for group in pack.DeFizzleMonitor.INPUT_TYPES().values()
+             for key, spec in group.items() if spec[0] != "BOOLEAN"],
             list(pack.DeFizzle.RETURN_NAMES),
         )
         a, b, d = pack.DeFizzle().process(self.audio, 0, 0, 0.5, "cpu", 42)
@@ -56,16 +58,53 @@ class PackTest(unittest.TestCase):
             ),
         ):
             for args in [(audio,), (audio, audio)]:
-                clips = monitor(*args)["ui"]["defizzle"]
+                clips = monitor(*args, measure_clip=True)["ui"]["defizzle"]
                 self.assertEqual(len(clips), 2)
                 for clip in clips:
                     self.assertTrue(clip["original_only"])
                     self.assertEqual(len(clip["files"]), 1)
                     self.assertIsNone(clip["diff"])
+                    summary = clip["summary"]
+                    self.assertEqual(len(summary["share"]), 1)
+                    self.assertEqual(summary["wobble"], [None])
+                    self.assertEqual(summary["ripple"], [None])
+                    self.assertIsNone(summary["attack"])
+                    self.assertIsNone(summary["pre"])
                     self.assertIsNone(clip["trace"][3])
                     self.assertEqual(len(clip["trace"][0]), 6)
                     self.assertEqual(len(clip["trace"][10]), 6)
         self.assertTrue(torch.equal(before, audio["waveform"]))
+
+    def test_clip_measurements(self):
+        measure = pack.nodes.measure
+        # Identical onsets, with a known +6 dB level change.
+        x = torch.randn(2, 96000, generator=torch.Generator().manual_seed(7)) * 0.001
+        for start in range(6000, 96000, 12000):
+            x[:, start:start + 900] *= 100
+        scores = measure(torch.stack([x, 2 * x]))
+        json.dumps(scores, allow_nan=False)
+        self.assertAlmostEqual(scores["attack"], 6.0206, places=3)
+        self.assertGreater(scores["pre"], 0)
+        self.assertAlmostEqual(*scores["wobble"], places=3)
+        self.assertAlmostEqual(*scores["ripple"], places=3)
+        self.assertAlmostEqual(*scores["repetition"], places=3)
+        silent = measure(torch.zeros(2, 1, 6720))
+        self.assertEqual(silent["share"], [None, None])
+        self.assertIsNone(silent["attack"])
+        self.assertEqual(silent["repetition"], [None, None])
+        self.assertEqual(measure(torch.zeros(1, 1, 1))["ripple"], [None])
+
+    def test_skip_clip_measurements(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict(sys.modules, folder_paths=types.SimpleNamespace(get_temp_directory=lambda: tmp)),
+            patch("defizzle.nodes.measure") as measure,
+        ):
+            option = pack.DeFizzleMonitor.INPUT_TYPES()["optional"]["measure_clip"]
+            self.assertFalse(option[1]["default"])
+            result = pack.DeFizzleMonitor().monitor(self.audio)
+            measure.assert_not_called()
+            self.assertIsNone(result["ui"]["defizzle"][0]["summary"])
 
     def test_repeat_modes(self):
         node = pack.DeFizzle()
@@ -101,8 +140,12 @@ class PackTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(
             sys.modules, folder_paths=types.SimpleNamespace(get_temp_directory=lambda: tmp)
         ):
-            clip = pack.DeFizzleMonitor().monitor(a, b, d)["ui"]["defizzle"][0]
+            clip = pack.DeFizzleMonitor().monitor(a, b, d, measure_clip=True)["ui"]["defizzle"][0]
             self.assertTrue(clip["unrepeat"])
+            for key in ("share", "repetition"):
+                before, after = clip["summary"][key]
+                self.assertGreater(before, after)
+                self.assertGreater(before, 20)
         from defizzle.unrepeat import unrepeat
         torch.testing.assert_close(unrepeat(x.flip(0)), y.flip(0), atol=2e-6, rtol=0)
         for n in (17, 6720, 9600, 48001):

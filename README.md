@@ -82,12 +82,26 @@ Click the chart to seek or drag to loop a passage. The footer shows the selected
 
 With the player focused, **Space** plays or pauses, **Home** returns to the loop start, and **← / →** skip one second within the loop. Use **O** for Original, **R** for Repaired and **D** for Difference. Difference plays original minus repaired at the gain shown on the button. Press **D** again to return to the previous track.
 
+### Full clip measurements
+
+Enable **Measure clip** and run the workflow for a collapsible summary above the timeline. It is off by default because analysing both tracks on CPU can add several seconds per minute of stereo audio. Collapse the panel to make room for the charts. Turn the switch off to skip the calculation on the next run.
+
+The summary covers the entire clip, independent of the selected playback loop. Paired values show original → repaired. Attack measurements compare the repair with onsets in the original. A dash means the measurement is unavailable.
+
+- **Repeating share** estimates how much audible treble repeats. It needs at least 140 ms of audio and detectable treble.
+- **Multi-lag repetition** compares correlation at 40, 80 and 120 ms with nearby lags. Zero is the target. Negative values can indicate overcorrection.
+- **Steady ripple** measures persistent 40 ms level patterns. It needs at least 1.2 seconds. Values near zero can fluctuate either side of zero.
+- **Attack level Δ** is the median change in treble around attacks. Negative means softer. **Pre-attack noise** is the mean positive excess in the 11 ms ending 4 ms before each attack. Both require at least three detected attacks and a repaired track.
+- **Stereo wobble** measures how much the treble balance between channels moves within 300 ms. It needs stereo audio. Compare it with the original because the music itself can move.
+
+For clips longer than 24 seconds, multi-lag repetition, steady ripple and stereo wobble are averaged over roughly equal sections of up to 24 seconds to limit memory use. These scores describe signal changes. Listen before deciding which repair to keep.
+
 ### Reading the charts
 
 **Change** shows repaired minus original for each measurement in 40 ms steps. Teal below zero means a decrease. Orange above zero means an increase. **Fit clip** scales each row to its largest absolute change and shows the range next to the label. Turn it off to compare clips on fixed scales. **Both traces** overlays the original (pink) and repaired (teal) values. Hover to inspect an interval.
 
 - **Repair targets** show 40 ms repetition and periodic gain fluctuation in the 4–16 kHz band. Lower values generally indicate less repetition or modulation. The gain measurement covers harmonics of 25 Hz from 75 to 1200 Hz.
 - **Potential side effects** show 6–13 Hz flutter in treble level and spectral balance. Stronger repair can reduce repetition while making a cymbal tail less steady. Listen where flutter increases. Musical dynamics and changes in timbre also register.
-- **Repair activity** shows broadband repeat evidence and the average squared noise mixing coefficient. In Unrepeat, **Active bands** shows the fraction of 400 Hz bands from 4 to 18 kHz mixed with neighbours on the first pass. Noise mix stays zero. Both traces keep their original scales in both views and read zero when repeat repair is bypassed.
+- **Repair activity** shows broadband repeat evidence and the average squared noise mixing coefficient. In Unrepeat, **Active bands** shows the fraction of 400 Hz bands from 4 to 18 kHz mixed with neighbours on the first pass. Even a tiny adjustment counts. Unrepeat adds no noise, so the monitor hides Noise mix in this mode. Activity traces keep their original scales in both views.
 
 **Spectral flutter** measures the balance between six treble bands during decays detected in the original. Gaps indicate no qualifying decay. The loop readout shows the change in RMS flutter in dB, or original → repaired in **Both traces**, alongside the duration sampled. Short selections can contain very little usable audio.
